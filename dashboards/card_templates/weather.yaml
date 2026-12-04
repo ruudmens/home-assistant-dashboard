@@ -1,0 +1,165 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# WEATHER — 1×1 tile, same build as the Electra card: icon + name + grey state
+# line, big current temperature with today's high/low, and a strip for the
+# next 24 hours as a line chart (Tibber style, heat pump colour scale).
+# Data: packages/weather_card.yaml (sensor mapped as `weather`).
+# ═══════════════════════════════════════════════════════════════════════════
+weather_tile:
+  template: house_entities
+  variables:
+    size: mobile
+  entity: "[[[ return variables.weather || undefined ]]]"
+  show_name: false
+  show_icon: false
+  show_state: false
+  tap_action:
+    action: none
+  custom_fields:
+    header: |
+      [[[
+        const c = entity?.state;
+        const night = states['sun.sun']?.state === 'below_horizon';
+        const icons = {
+          'sunny': night ? 'moon' : 'sun', 'clear-night': 'moon',
+          'partlycloudy': night ? 'cloud-moon' : 'cloud-sun', 'cloudy': 'cloud',
+          'rainy': 'cloud-rain', 'pouring': 'cloud-rain',
+          'snowy': 'cloud-snow', 'snowy-rainy': 'cloud-snow', 'hail': 'cloud-snow',
+          'lightning': 'cloud-lightning', 'lightning-rainy': 'cloud-lightning',
+          'fog': 'cloud-fog', 'windy': 'wind', 'windy-variant': 'wind',
+        };
+        const labels = {
+          'sunny': 'Sunny', 'clear-night': 'Clear', 'partlycloudy': 'Partly cloudy',
+          'cloudy': 'Cloudy', 'rainy': 'Rain', 'pouring': 'Heavy rain', 'snowy': 'Snow',
+          'snowy-rainy': 'Sleet', 'hail': 'Hail', 'lightning': 'Thunder',
+          'lightning-rainy': 'Thunderstorm', 'fog': 'Fog', 'windy': 'Windy',
+          'windy-variant': 'Windy', 'exceptional': 'Warning',
+        };
+        const icon = icons[c] || 'asterisk';
+        let line = !entity ? 'Not configured' : (labels[c] || c);
+        // Next rain in the coming hours, if any
+        const hrs = entity?.attributes?.hours || [];
+        const wet = hrs.find(h => (h.rain || 0) >= 0.2);
+        if (wet && !['rainy', 'pouring', 'snowy', 'snowy-rainy', 'hail', 'lightning-rainy'].includes(c)) {
+          const t = new Date(wet.t);
+          line += ` · rain ${t.getTime() - Date.now() < 3600000 ? 'soon' : t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+        }
+        return `
+          <div style="display:flex;align-items:center;gap:9px">
+            <div style="background:#141414;border-radius:16px;padding:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <div style="background:#ffffff;-webkit-mask:url(/local/assets/icons/${icon}-light.svg) center / contain no-repeat;mask:url(/local/assets/icons/${icon}-light.svg) center / contain no-repeat;width:26px;height:26px"></div>
+            </div>
+            <div style="text-align:left;line-height:1.3;min-width:0">
+              <div style="color:white;font-size:18px;font-weight:500">Weather</div>
+              <div style="color:#5b5b5c;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${line}</div>
+            </div>
+          </div>`;
+      ]]]
+    temp: |
+      [[[
+        const a = entity?.attributes || {};
+        const t = parseFloat(a.temperature);
+        const hl = (a.high ?? null) !== null && (a.low ?? null) !== null
+          ? `<span style="color:var(--card-subtle, #cccccc);font-size:14px;font-weight:700;white-space:nowrap;margin-left:auto">H ${a.high}° · L ${a.low}°</span>` : '';
+        // Number matches the Electra price (.price .value): 34px Poppins 500, -0.02em
+        return `
+          <div style="display:flex;align-items:baseline;text-align:left;width:100%">
+            <span style="color:white;font-size:34px;font-weight:500;letter-spacing:-0.02em;line-height:1">${isNaN(t) ? '–' : Math.round(t)}</span><span style="font-size:16px;color:#5b5b5c;line-height:1;margin-left:2px;align-self:flex-start">°</span>
+            ${hl}
+          </div>`;
+      ]]]
+    # Tibber-style line chart of the next 24 h. Line and fill take the heat
+    # pump slider's scale: -5° and colder cyan (#2edad2), 20° and warmer amber
+    # (#ffbf7b). The fill fades towards 0°, the dot marks now, and a blue tick
+    # under the axis marks hours with rain.
+    strip: |
+      [[[
+        const hrs = (entity?.attributes?.hours || []).slice(0, 24);
+        if (hrs.length < 2) return '';
+        const pts = hrs.map(h => ({ x: new Date(h.t).getTime(), y: parseFloat(h.temp), rain: (h.rain || 0) >= 0.2 }))
+          .filter(p => !isNaN(p.x) && !isNaN(p.y));
+        if (pts.length < 2) return '';
+        const x0 = pts[0].x, x1 = pts[pts.length - 1].x;
+        let lo = Math.min(...pts.map(p => p.y)), hi = Math.max(...pts.map(p => p.y));
+        if (hi - lo < 4) { const m = (hi + lo) / 2; lo = m - 2; hi = m + 2; }
+        const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+        const W = 300, H = 100;
+        const X = x => (x - x0) / (x1 - x0) * W;
+        const Y = v => (hi - v) / (hi - lo) * H;
+        const mix = (v, o = 1) => {
+          const k = Math.max(0, Math.min(1, (v + 5) / 25));
+          const c1 = [0x2e, 0xda, 0xd2], c2 = [0xff, 0xbf, 0x7b];
+          return `rgba(${c1.map((c, i) => Math.round(c + (c2[i] - c) * k)).join(',')},${o})`;
+        };
+        const zero = Math.max(lo, Math.min(hi, 0)), yz = Y(zero);
+        const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ');
+        const area = `${line} L${W},${yz.toFixed(1)} L0,${yz.toFixed(1)} Z`;
+        // Gradient stops down the chart: colour by temperature, opacity by distance from 0°
+        const stops = [0, 0.25, 0.5, 0.75, 1].map(f => {
+          const v = hi - f * (hi - lo);
+          const d = Math.abs(v - zero) / Math.max(hi - zero, zero - lo, 0.001);
+          return { f, v, o: (0.06 + d * 0.5).toFixed(2) };
+        });
+        const id = 'w' + Math.random().toString(36).slice(2, 8);
+        const grad = (name, opac) => `<linearGradient id="${id}${name}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${H}">
+          ${stops.map(s => `<stop offset="${s.f}" stop-color="${mix(s.v)}" stop-opacity="${opac ? s.o : 1}"/>`).join('')}</linearGradient>`;
+        // Now: interpolate between the hourly points
+        const now = Math.max(x0, Math.min(x1, Date.now()));
+        let ny = pts[0].y;
+        for (let i = 1; i < pts.length; i++) if (pts[i].x >= now) {
+          const a = pts[i - 1], b = pts[i]; ny = a.y + (b.y - a.y) * (now - a.x) / (b.x - a.x); break;
+        }
+        const nx = X(now) / W * 100, nyp = Y(ny) / H * 100;
+        const zl = zero === 0 && lo < 0 && hi > 0
+          ? `<line x1="0" x2="${W}" y1="${yz.toFixed(1)}" y2="${yz.toFixed(1)}" stroke="#3a3d40" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : '';
+        const rain = pts.filter(p => p.rain).map(p =>
+          `<div style="position:absolute;left:${X(p.x) / W * 100}%;bottom:-5px;width:6px;margin-left:-3px;height:2px;border-radius:1px;background:#5b8def"></div>`).join('');
+        const lbls = pts.filter(p => new Date(p.x).getHours() % 6 === 0)
+          .map(p => ({ pos: X(p.x) / W * 100, txt: new Date(p.x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }))
+          .filter(l => l.pos > 16 && l.pos < 90)
+          .map(l => `<span style="position:absolute;left:${l.pos}%;transform:translateX(-50%)">${l.txt}</span>`).join('');
+        return `
+          <div style="display:flex;flex-direction:column;height:100%;min-height:44px">
+            <div style="position:relative;flex:1;min-height:30px">
+              <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">
+                <defs>${grad('f', true)}${grad('l', false)}</defs>
+                ${zl}
+                <path d="${area}" fill="url(#${id}f)"/>
+                <path d="${line}" fill="none" stroke="url(#${id}l)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+              </svg>
+              <div style="position:absolute;left:${nx}%;top:${nyp}%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:${mix(ny)};box-shadow:0 0 0 3px ${mix(ny, 0.25)}"></div>
+              ${rain}
+            </div>
+            <div style="position:relative;height:13px;margin-top:6px;color:#5b5b5c;font-size:10px;line-height:13px">
+              <span style="position:absolute;left:0">Now</span>${lbls}
+            </div>
+          </div>`;
+      ]]]
+  styles:
+    card:
+      - background: "#1e2022"
+      - border: none
+      - border-radius: 16px
+      - box-shadow: none
+      - height: 100%
+      - padding: 12px 13px
+      - font-family: "'Poppins', sans-serif"
+    grid:
+      - grid-template-areas: '"header" "temp" "strip"'
+      - grid-template-columns: minmax(0, 1fr)
+      - grid-template-rows: min-content min-content 1fr
+      - row-gap: 6px
+      - height: 100%
+    custom_fields:
+      header:
+        - justify-self: start
+        - min-width: "0"
+        - max-width: 100%
+      temp:
+        - justify-self: stretch
+        - padding-left: 2px
+        - margin-top: 30px
+        - margin-bottom: -20px
+      strip:
+        - width: 100%
+        - height: 100%
+        - min-height: "0"

@@ -1,0 +1,425 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# TILES — the everyday cards: lights, curtains, vacuum, media, scene buttons,
+# and the room hero. Every one works on the wall tablet (233 px squares) and
+# on the phone, and every one takes the entity from the card's own `entity:`
+# plus a few `variables:` (images, labels, colours). Nothing is hard-coded.
+#
+#   image_tile    the base: icon + name + state over an on/off photo
+#   light_tile    lights, indoor or outdoor (toggle, or switch scenes)
+#   curtain_tile  cover entity, curtains-open / curtains-closed photo
+#   vacuum_tile   robot vacuum, idle / cleaning photo, battery in the state line
+#   media_tile    speaker or radio preset, play / pause
+#   scene_button  small round-corner button for a scene row (hero overlay)
+#   room_images   picks the hero photo from light / night / cozy / Christmas
+#   room_hero     tablet hero: photo, clock, date and a row of scene buttons
+# ═══════════════════════════════════════════════════════════════════════════
+
+# ─── IMAGE TILE ─── base for light / curtain / vacuum tiles ────────────────
+# Variables (all optional):
+#   area          prefix of the state line: "Garage | On"
+#   icon_file     icon in assets/icons (without .svg)
+#   image_on      photo when active          (file in assets/, or a full /local/ path)
+#   image_off     photo when inactive
+#   accent        icon colour when active
+#   label_on/off  words for the state line
+#   active_states comma list of entity states that count as "on"
+image_tile:
+  template: mobile_tile
+  show_icon: false
+  show_entity_picture: true
+  entity_picture: "[[[ return `/local/assets/icons/${variables.icon_file}.svg` ]]]"
+  variables:
+    area: ""
+    icon_file: lightbulb-light
+    image_on: lights-on.jpg
+    image_off: lights-off.jpg
+    accent: "#01E4E9"
+    label_on: "On"
+    label_off: "Off"
+    active_states: "on"
+    is_on: |
+      [[[
+        return !!entity && String(variables.active_states).split(',').map(s => s.trim()).includes(entity.state);
+      ]]]
+  state_display: |
+    [[[
+      const V = variables;
+      if (!entity) return `${V.area ? V.area + ' | ' : ''}Not configured`;
+      return `${V.area ? V.area + ' | ' : ''}${V.is_on ? V.label_on : V.label_off}`;
+    ]]]
+  styles:
+    entity_picture:
+      - width: 26px
+      - height: 26px
+      - border-radius: 0
+      - box-sizing: border-box
+      - padding-left: 26px
+      - background-color: "[[[ return variables.is_on ? variables.accent : '#ffffff' ]]]"
+      - -webkit-mask: "[[[ return `url('/local/assets/icons/${variables.icon_file}.svg') center / contain no-repeat` ]]]"
+      - mask: "[[[ return `url('/local/assets/icons/${variables.icon_file}.svg') center / contain no-repeat` ]]]"
+    card:
+      - background: |
+          [[[
+            const img = variables.is_on ? variables.image_on : variables.image_off;
+            const url = String(img).startsWith('/') ? img : `/local/assets/${img}`;
+            return `url('${url}') center/cover #1e2022`;
+          ]]]
+
+# ─── LIGHT TILE ─── toggles the light, or switches scenes ─────────────────
+#   - type: custom:button-card
+#     template: light_tile
+#     entity: light.living_room
+#     name: All Lights
+#     variables:
+#       area: Indoor
+#       scene_on: scene.lights_on       # optional: tap calls a scene instead of toggling
+#       scene_off: scene.sleep_mode     # optional: scene used when the light is on
+# Outdoor look: image_on: outdoor-spot-on.jpg, image_off: outdoor-spot-off.jpg
+light_tile:
+  template: image_tile
+  name: Lights
+  variables:
+    scene_on: ""
+    scene_off: ""
+  tap_action:
+    action: |
+      [[[ return variables.scene_on ? 'call-service' : 'toggle' ]]]
+    service: scene.turn_on
+    service_data:
+      entity_id: |
+        [[[ return variables.is_on && variables.scene_off ? variables.scene_off : variables.scene_on ]]]
+  hold_action:
+    action: more-info
+
+# ─── CURTAIN TILE ─── any cover entity ────────────────────────────────────
+# "Open" counts as active. Shows the position when the cover reports one.
+curtain_tile:
+  template: image_tile
+  name: Curtains
+  variables:
+    icon_file: house-line-light
+    image_on: curtains-open.png
+    image_off: curtains-closed.png
+    active_states: "open,opening"
+    label_on: "Open"
+    label_off: "Closed"
+  state_display: |
+    [[[
+      const V = variables, pre = V.area ? V.area + ' | ' : '';
+      if (!entity) return `${pre}Not configured`;
+      if (entity.state === 'opening') return `${pre}Opening`;
+      if (entity.state === 'closing') return `${pre}Closing`;
+      const p = entity.attributes.current_position;
+      if (V.is_on && p !== undefined && p < 100) return `${pre}Open ${p}%`;
+      return `${pre}${V.is_on ? V.label_on : V.label_off}`;
+    ]]]
+  tap_action:
+    action: call-service
+    service: cover.toggle
+    service_data:
+      entity_id: "[[[ return entity ? entity.entity_id : undefined ]]]"
+  hold_action:
+    action: more-info
+
+# ─── VACUUM TILE ─── start / return to dock, battery from `battery` ───────
+#   variables: { battery: sensor.my_vacuum_battery }   (optional)
+vacuum_tile:
+  template: image_tile
+  name: Vacuum
+  variables:
+    icon_file: ""
+    image_on: robot-vacuum-cleaning.png
+    image_off: robot-vacuum.jpg
+    active_states: "cleaning,returning"
+    battery: ""
+    is_on: |
+      [[[ return entity?.state === 'cleaning'; ]]]
+  show_icon: true
+  show_entity_picture: false
+  icon: mdi:robot-vacuum
+  state_display: |
+    [[[
+      const st = entity?.state ?? 'unavailable';
+      const bat = variables.battery ? states[variables.battery]?.state : entity?.attributes?.battery_level;
+      const label = {
+        cleaning: 'Cleaning', docked: 'Docked', returning: 'Returning',
+        paused: 'Paused', idle: 'Idle', error: 'Error'
+      }[st] ?? 'Unavailable';
+      return isNaN(parseFloat(bat)) ? label : `${label} | ${Math.round(bat)}%`;
+    ]]]
+  tap_action:
+    action: call-service
+    service: |
+      [[[ return entity?.state === 'cleaning' ? 'vacuum.return_to_base' : 'vacuum.start' ]]]
+    service_data:
+      entity_id: "[[[ return entity ? entity.entity_id : undefined ]]]"
+  hold_action:
+    action: more-info
+  styles:
+    entity_picture: []
+    icon:
+      - color: |
+          [[[
+            const st = entity?.state;
+            if (st === 'error') return '#ff6b6b';
+            return (st === 'cleaning' || st === 'returning') ? variables.accent : '#ffffff';
+          ]]]
+
+# ─── MEDIA TILE ─── one big play / pause button over a background photo ───
+#   variables:
+#     area: Living room
+#     preset_name: Radio        # shown while playing; optional
+#     preset_button: button.living_room_radio_preset   # optional: tap starts this
+#     ignore_source: TV                # optional: this source doesn't count as "music"
+# Without preset_button, tap calls media_play / media_pause on the entity.
+media_tile:
+  show_name: true
+  show_icon: true
+  show_state: true
+  name: Music
+  variables:
+    area: ""
+    preset_name: ""
+    preset_button: ""
+    ignore_source: ""
+    image: media-player-bg.jpg
+    playing: |
+      [[[
+        if (!entity || entity.state !== 'playing') return false;
+        const src = entity.attributes.source ?? '';
+        return !variables.ignore_source || src !== variables.ignore_source;
+      ]]]
+  icon: "[[[ return variables.playing ? 'mdi:pause-circle' : 'mdi:play-circle' ]]]"
+  state_display: |
+    [[[
+      const V = variables, pre = V.area ? V.area + ' | ' : '';
+      if (!entity) return `${pre}Not configured`;
+      if (V.playing) return V.preset_name ? `Playing · ${V.preset_name}` : (entity.attributes.media_title || 'Playing');
+      return `${pre}Off`;
+    ]]]
+  tap_action:
+    action: call-service
+    service: |
+      [[[
+        if (variables.playing) return 'media_player.media_pause';
+        return variables.preset_button ? 'button.press' : 'media_player.media_play';
+      ]]]
+    service_data:
+      entity_id: |
+        [[[
+          if (variables.playing || !variables.preset_button) return entity ? entity.entity_id : undefined;
+          return variables.preset_button;
+        ]]]
+  hold_action:
+    action: more-info
+  styles:
+    card:
+      - background: |
+          [[[
+            const img = String(variables.image);
+            const url = img.startsWith('/') ? img : `/local/assets/${img}`;
+            return `url('${url}') center/cover #1e2022`;
+          ]]]
+      - border: none
+      - border-radius: 16px
+      - height: 100%
+      - box-shadow: none
+    grid:
+      - grid-template-areas: '"i" "n" "s"'
+      - grid-template-columns: 1fr
+      - grid-template-rows: 1fr auto auto
+      - padding: 16px
+      - align-items: center
+      - justify-items: center
+    img_cell:
+      - display: flex
+      - align-items: center
+      - justify-content: center
+    icon:
+      - color: white
+      - width: 64px
+      - height: 64px
+      - filter: drop-shadow(0 2px 12px rgba(0,0,0,0.6))
+    name:
+      - color: white
+      - font-family: "'Poppins', sans-serif"
+      - font-size: 14px
+      - font-weight: 500
+      - text-align: center
+    state:
+      - color: "rgba(255,255,255,0.55)"
+      - font-family: "'Poppins', sans-serif"
+      - font-size: 11px
+      - text-align: center
+
+# ─── SCENE BUTTON ─── 56 px button for a row of scenes ────────────────────
+# `entity` is a tracker (input_boolean) that is on while the scene is active;
+# the icon turns accent-coloured. Tap activates `scene`; tap an active scene
+# again and `scene_off` runs instead (optional).
+#   - type: custom:button-card
+#     template: scene_button
+#     entity: input_boolean.scene_cozy
+#     variables: { icon_file: coffee-light, scene: scene.cozy_mode }
+scene_button:
+  show_icon: false
+  show_name: false
+  show_entity_picture: true
+  entity_picture: "[[[ return `/local/assets/icons/${variables.icon_file}.svg` ]]]"
+  variables:
+    icon_file: lightbulb-light
+    scene: ""
+    scene_off: ""
+    accent: "#01E4E9"
+    active: "[[[ return !!entity && entity.state === 'on' ]]]"
+  tap_action:
+    action: call-service
+    service: scene.turn_on
+    service_data:
+      entity_id: |
+        [[[ return variables.active && variables.scene_off ? variables.scene_off : variables.scene ]]]
+  styles:
+    card:
+      - width: 56px
+      - height: 56px
+      - background: "#121212"
+      - border-radius: 12px
+      - border: none
+      - box-shadow: none
+    entity_picture:
+      - width: 27px
+      - height: 27px
+      - border-radius: 0
+      - box-sizing: border-box
+      - padding-left: 27px
+      - background-color: "[[[ return variables.active ? variables.accent : '#ffffff' ]]]"
+      - -webkit-mask: "[[[ return `url('/local/assets/icons/${variables.icon_file}.svg') center / contain no-repeat` ]]]"
+      - mask: "[[[ return `url('/local/assets/icons/${variables.icon_file}.svg') center / contain no-repeat` ]]]"
+
+# ─── ROOM IMAGES ─── computes `variables.background` for a hero ───────────
+# The photo follows the room: cozy scene → lights on → night → day, with an
+# optional Christmas set from 11 Dec. Leave an image empty to skip that case.
+#   variables:
+#     light: light.living_room
+#     cozy: input_boolean.scene_cozy       # optional
+#     img_day: livingroom-2.png            # lights off, daytime (required)
+#     img_lights_on: livingroom-2-on.jpg
+#     img_night: livingroom-2-night-off.jpg
+#     img_cozy: livingroom-2-cozy.png
+#     xmas_day / xmas_lights_on / xmas_night: optional Christmas versions
+# Bedroom example: img_day: bedroom_lights_off.png, img_lights_on: bedroom_lights_on.png
+# The result is a CSS background (position "center 70%", override with `position`).
+room_images:
+  variables:
+    light: ""
+    cozy: ""
+    img_day: ""
+    img_lights_on: ""
+    img_night: ""
+    img_cozy: ""
+    xmas_day: ""
+    xmas_lights_on: ""
+    xmas_night: ""
+    xmas: auto # auto = 11-31 Dec, "on" / "off" to force
+    # One photo per light × TV combination instead (game room):
+    #   tv: media_player.tv
+    #   img_pattern: gaming_lounge_lights_{light}_tv_{tv}.png   ({light}/{tv} → on / off)
+    tv: ""
+    img_pattern: ""
+    position: center 70%
+    background: |
+      [[[
+        const V = variables, st = id => id ? states[id]?.state : undefined;
+        const d = new Date();
+        const xmas = V.xmas === 'on' || (V.xmas === 'auto' && d.getMonth() === 11 && d.getDate() >= 11);
+        const lightsOn = st(V.light) === 'on';
+        const night = st('sun.sun') === 'below_horizon';
+        const cozy = st(V.cozy) === 'on';
+        const pick = (xm, plain) => (xmas && xm) ? xm : plain;
+        let img;
+        if (V.img_pattern) {
+          const tvOn = ['on', 'playing', 'paused', 'idle', 'buffering'].includes(st(V.tv));
+          img = V.img_pattern.replace('{light}', lightsOn ? 'on' : 'off').replace('{tv}', tvOn ? 'on' : 'off');
+        }
+        else if (cozy && V.img_cozy) img = V.img_cozy;
+        else if (lightsOn && V.img_lights_on) img = pick(V.xmas_lights_on, V.img_lights_on);
+        else if (night && V.img_night) img = pick(V.xmas_night, V.img_night);
+        else img = pick(V.xmas_day, V.img_day);
+        if (!img) return '#1e2022';
+        const url = img.startsWith('/') ? img : `/local/assets/${img}`;
+        return `url('${encodeURI(url)}') ${V.position} / cover no-repeat #1e2022`;
+      ]]]
+
+# ─── ROOM HERO ─── tablet: photo, clock, date, row of scene buttons ───────
+# 2 columns × 2 rows on the wall grid (424 × 472). Only needs button-card.
+# Fill up to four scene slots with `scene_button` cards (nested cards):
+#
+#   - type: custom:button-card
+#     template: [room_hero, room_images]
+#     variables:
+#       light: light.living_room
+#       img_day: livingroom.png
+#       img_lights_on: livingroom-on.jpg
+#     custom_fields:
+#       scene1:
+#         card:
+#           type: custom:button-card
+#           template: scene_button
+#           entity: input_boolean.scene_cozy
+#           variables: { icon_file: coffee-light, scene: scene.cozy_mode }
+#
+# Leave a slot out and it takes no space. The clock follows sensor.time and
+# sensor.date when they exist (time integration), else the browser clock.
+room_hero:
+  show_name: false
+  show_icon: false
+  show_state: false
+  tap_action:
+    action: none
+  variables:
+    clock_entity: sensor.time
+  custom_fields:
+    time: |
+      [[[
+        const e = states[variables.clock_entity];
+        if (e && /^\d{1,2}:\d{2}/.test(e.state)) return e.state.slice(0, 5);
+        return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      ]]]
+    date: |
+      [[[
+        return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+      ]]]
+  styles:
+    card:
+      - background: "[[[ return variables.background ]]]"
+      - border-radius: 16px
+      - border: none
+      - box-shadow: none
+      - height: 100%
+      - overflow: hidden
+    grid:
+      - grid-template-areas: '"time time time time" "date date date date" "gap gap gap gap" "scene1 scene2 scene3 scene4"'
+      - grid-template-columns: repeat(4, 56px)
+      - grid-template-rows: min-content min-content 1fr min-content
+      - justify-content: space-between
+      - padding: 8% 5% 16px
+      - align-items: start
+    custom_fields:
+      time:
+        - justify-self: start
+        - font-family: "'Poppins', sans-serif"
+        - font-size: 48px
+        - font-weight: 500
+        - color: white
+        - text-shadow: 2px 2px 24px rgba(0,0,0,0.8)
+        - letter-spacing: "-0.07em"
+        - line-height: 1.2
+      date:
+        - justify-self: start
+        - font-family: "'Poppins', sans-serif"
+        - font-size: 13px
+        - font-weight: 300
+        - color: rgba(255,255,255,0.7)
+      scene1: [{align-self: end}]
+      scene2: [{align-self: end}]
+      scene3: [{align-self: end}]
+      scene4: [{align-self: end}]

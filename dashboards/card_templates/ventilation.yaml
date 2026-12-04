@@ -1,0 +1,388 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# VENTILATION — full card (all options) and compact card (mobile)
+# Entities come from house_entities (entities.yaml); unmapped fields hide.
+# Set `variables: { size: wall }` on the 472×472 wall tile, default = mobile.
+# ═══════════════════════════════════════════════════════════════════════════
+
+# ─── shared bits: header line + small round button ──────────────────────────
+vent_button:
+  show_name: false
+  show_icon: false
+  show_entity_picture: true
+  variables:
+    icon: fan-light
+    px: 44
+  entity_picture: "[[[ return `/local/assets/icons/${variables.icon}.svg` ]]]"
+  styles:
+    card:
+      - background: "#121212"
+      - border-radius: 12px
+      - border: none
+      - box-shadow: none
+      - width: "[[[ return variables.px + 'px' ]]]"
+      - height: "[[[ return variables.px + 'px' ]]]"
+      - padding: 0
+    grid:
+      - grid-template-areas: '"i"'
+      - grid-template-columns: 1fr
+      - justify-items: center
+      - align-items: center
+    entity_picture:
+      - width: "[[[ const s = Math.round(variables.px * 0.45); return s + 'px' ]]]"
+      - height: "[[[ const s = Math.round(variables.px * 0.45); return s + 'px' ]]]"
+      - border-radius: 0
+      - box-sizing: border-box
+      - padding-left: "[[[ const s = Math.round(variables.px * 0.45); return s + 'px' ]]]"
+      - background-color: "[[[ return entity && entity.state === 'on' ? '#01E4E9' : '#ffffff' ]]]"
+      - -webkit-mask: "[[[ return `url('/local/assets/icons/${variables.icon}.svg') center / contain no-repeat` ]]]"
+      - mask: "[[[ return `url('/local/assets/icons/${variables.icon}.svg') center / contain no-repeat` ]]]"
+  state:
+    - value: "on"
+      styles:
+        card:
+          - background: "rgba(46,218,210,0.15)"
+
+# ─── FULL CARD ─── header, 5 temps, fan level pills, fan/rotor/heater bars,
+#     setpoint + heater stats, 4 buttons (setpoint, fan control, boost, away)
+ventilation_full:
+  template: house_entities
+  variables:
+    size: mobile
+  entity: "[[[ return variables.vent_fan_level || undefined ]]]"
+  show_name: false
+  show_icon: false
+  show_state: false
+  tap_action:
+    action: more-info
+  custom_fields:
+    header: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined, on = id => s(id)?.state === 'on';
+        const heat = parseFloat(s(V.vent_heater)?.state) || 0;
+        const mode = s(V.vent_mode)?.state;
+        const lvl = entity ? entity.state : '–';
+        const until = s(V.vent_override_until)?.attributes?.timestamp;
+        const hm = d => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const hasAuto = !!s(V.vent_automation), hasSp = !!s(V.vent_setpoint_control);
+        const fanOn = !hasAuto || on(V.vent_automation), spOn = on(V.vent_setpoint_control);
+        let color = '#5b5b5c', line;
+        if (!entity) line = 'Not configured · map vent_fan_level';
+        else if (hasAuto && !fanOn && !spOn) line = 'Smart control off · unit schedule';
+        else if (hasAuto && !fanOn) { color = '#38f2e9'; line = 'Setpoint control · fans on unit schedule'; }
+        else if (on(V.vent_night_cooling)) { color = '#38f2e9'; line = 'Night cooling'; }
+        else if (on(V.vent_override)) { color = '#eac578'; line = `Override ${lvl}${until ? ' until ' + hm(until * 1000) : ''}`; }
+        else { color = '#38f2e9'; line = mode ? `${lvl} · ${mode}` : lvl; }
+        if (heat > 2) { color = '#f2a14a'; line += ` · heater ${Math.round(heat)} %`; }
+        return `
+          <div style="display:flex;align-items:center;gap:9px">
+            <div style="background:#141414;border-radius:16px;padding:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+              <div style="background:${color};-webkit-mask:url(/local/assets/icons/fan-light.svg) center / contain no-repeat;mask:url(/local/assets/icons/fan-light.svg) center / contain no-repeat;width:26px;height:26px"></div>
+            </div>
+            <div style="text-align:left;line-height:1.3">
+              <div style="color:white;font-size:18px;font-weight:500">Ventilation</div>
+              <div style="color:#5b5b5c;font-size:12px">${line}</div>
+            </div>
+          </div>`;
+      ]]]
+    temps: |
+      [[[
+        const V = variables, wall = V.size === 'wall';
+        const num = id => { const n = parseFloat(id ? states[id]?.state : NaN); return isNaN(n) ? null : n; };
+        const tile = (id, label, unit = '°', dec = 1, colorFn) => {
+          if (!id || !states[id]) return '';
+          const n = num(id), val = n === null ? '–' : n.toFixed(dec);
+          const color = colorFn && n !== null ? colorFn(n) : 'white';
+          return `
+          <div style="text-align:left">
+            <div style="color:${color};font-size:${wall ? 34 : 28}px;font-weight:500;letter-spacing:-0.07em;line-height:1;display:flex;align-items:flex-start">${val}<span style="font-size:${unit === '°' ? (wall ? 18 : 16) : (wall ? 11 : 10)}px;color:#5b5b5c;line-height:1;margin-left:2px;letter-spacing:0">${unit}</span></div>
+            <div style="color:#5b5b5c;font-size:11px;margin-top:4px">${label}</div>
+          </div>`;
+        };
+        const co2c = c => c > 1400 ? '#f2594a' : c > 1000 ? '#f2a14a' : 'white';
+        return `<div style="display:flex;gap:${wall ? 16 : 10}px">
+          ${tile(V.vent_outdoor, 'Outside')}
+          ${tile(V.vent_recovered, 'Recovered')}
+          ${tile(V.vent_supply_temp, 'Supply')}
+          ${tile(V.vent_indoor, 'Room')}
+          ${tile(V.vent_co2, 'CO₂', 'ppm', 0, co2c)}
+        </div>`;
+      ]]]
+    chart: |
+      [[[
+        const V = variables, wall = V.size === 'wall';
+        const has = id => id && states[id];
+        const num = id => { const n = parseFloat(id ? states[id]?.state : NaN); return isNaN(n) ? null : n; };
+        const f = (v, d = 0) => v === null ? '–' : v.toFixed(d);
+        const fanOn = !has(V.vent_automation) || states[V.vent_automation].state === 'on';
+        const idx = entity?.attributes?.index ?? -1;
+        const on = fanOn ? '#38f2e9' : '#5b5b5c';
+        const pills = idx < 0 ? '' : ['Min', 'Low', 'Normal', 'High', 'V.high', 'Boost'].map((n, i) => `
+          <div style="flex:1;text-align:center">
+            <div style="height:6px;border-radius:3px;background:${i <= idx ? on : '#4d5053'}"></div>
+            <div style="font-size:10px;margin-top:4px;color:${i === idx ? 'white' : '#5b5b5c'}">${n}</div>
+          </div>`).join('');
+        const bar = (id, label, txt, color) => !has(id) ? '' : `
+          <div style="display:flex;align-items:center;gap:10px">
+            <div style="width:56px;color:#5b5b5c;font-size:11px;text-align:left">${label}</div>
+            <div style="flex:1;height:6px;border-radius:3px;background:#4d5053;overflow:hidden">
+              <div style="width:${Math.max(0, Math.min(100, num(id) ?? 0))}%;height:100%;border-radius:3px;background:${color}"></div>
+            </div>
+            <div style="min-width:${wall ? 96 : 84}px;text-align:right;color:white;font-size:12px">${txt}</div>
+          </div>`;
+        const flow = id => has(id) ? ` · ${f(num(id))} l/s` : '';
+        const eff = has(V.vent_efficiency) ? ` · η ${f(num(V.vent_efficiency))} %` : '';
+        const why = !entity ? '' : fanOn ? (entity.attributes.reason || '') : `HA would pick ${entity.state}`;
+        const rh = has(V.vent_humidity) ? `RH ${f(num(V.vent_humidity))} %` : '';
+        const co2 = has(V.vent_co2) ? `CO₂ ${f(num(V.vent_co2))}` : '';
+        const right = [rh, co2].filter(Boolean).join(' · ');
+        return `
+          ${pills ? `<div style="display:flex;gap:4px">${pills}</div>` : ''}
+          ${why || right ? `<div style="display:flex;justify-content:space-between;gap:10px;color:#5b5b5c;font-size:11px;margin:6px 0 14px">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left">${why}</span>
+            <span style="white-space:nowrap">${right}</span>
+          </div>` : ''}
+          <div style="display:flex;flex-direction:column;gap:${wall ? 11 : 9}px">
+            ${bar(V.vent_supply_fan, 'Supply', `${f(num(V.vent_supply_fan))} %${flow(V.vent_supply_flow)}`, '#38f2e9')}
+            ${bar(V.vent_exhaust_fan, 'Exhaust', `${f(num(V.vent_exhaust_fan))} %${flow(V.vent_exhaust_flow)}`, '#38f2e9')}
+            ${bar(V.vent_rotor, 'Rotor', `${f(num(V.vent_rotor))} %${eff}`, '#38f2e9')}
+            ${bar(V.vent_heater, 'Heater', `${f(num(V.vent_heater))} %`, '#f2a14a')}
+          </div>`;
+      ]]]
+    learned: |
+      [[[
+        const V = variables, wall = V.size === 'wall';
+        const has = id => id && states[id];
+        const num = id => { const n = parseFloat(id ? states[id]?.state : NaN); return isNaN(n) ? null : n; };
+        const f = (v, d = 0) => v === null ? '–' : v.toFixed(d);
+        const item = (val, label) => `<div><div style="color:white;font-size:${wall ? 16 : 14}px;font-weight:500">${val}</div><div style="color:#5b5b5c;font-size:10px">${label}</div></div>`;
+        let out = '';
+        if (has(V.vent_climate)) {
+          const spOn = has(V.vent_setpoint_control) && states[V.vent_setpoint_control].state === 'on';
+          const unit = parseFloat(states[V.vent_climate].attributes?.temperature);
+          const tgt = num(V.vent_target_setpoint);
+          const sp = isNaN(unit) ? '–' : (spOn && tgt !== null && tgt !== unit ? `${unit}→${tgt}°` : `${unit}°`);
+          const trim = num(V.vent_setpoint_trim);
+          out += item(sp, trim ? `Setpoint · trim ${trim > 0 ? '+' : ''}${trim}` : 'Setpoint');
+        }
+        if (wall && has(V.vent_achievable_supply)) out += item(f(num(V.vent_achievable_supply), 1) + '°', 'Rotor can do');
+        if (has(V.vent_heater_daily)) {
+          const now = new Date(), hrs = now.getHours() + now.getMinutes() / 60;
+          const day = num(V.vent_heater_daily);
+          out += item(f(day !== null && hrs >= 0.25 ? day / hrs : null, 1) + ' %', 'Heater today');
+        }
+        return `<div style="display:flex;gap:${wall ? 16 : 12}px;text-align:left">${out}</div>`;
+      ]]]
+    sp:
+      card:
+        type: custom:button-card
+        template: vent_button
+        entity: "[[[ return variables.vent_setpoint_control || undefined ]]]"
+        variables:
+          icon: lightning-light
+          px: "[[[ return variables.size === 'wall' ? 56 : 44 ]]]"
+        tap_action:
+          action: toggle
+    fan:
+      card:
+        type: custom:button-card
+        template: vent_button
+        entity: "[[[ return variables.vent_automation || undefined ]]]"
+        variables:
+          icon: fan-light
+          px: "[[[ return variables.size === 'wall' ? 56 : 44 ]]]"
+        tap_action:
+          action: toggle
+    boost:
+      card:
+        type: custom:button-card
+        template: vent_button
+        entity: "[[[ return variables.vent_override || undefined ]]]"
+        variables:
+          icon: wind-light
+          px: "[[[ return variables.size === 'wall' ? 56 : 44 ]]]"
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: "[[[ return variables.vent_boost_script ]]]"
+    away:
+      card:
+        type: custom:button-card
+        template: vent_button
+        entity: "[[[ return variables.vent_away || undefined ]]]"
+        variables:
+          icon: house-line-light
+          px: "[[[ return variables.size === 'wall' ? 56 : 44 ]]]"
+        tap_action: |
+          [[[
+            const V = variables, isAway = states[V.vent_away]?.state === 'on';
+            const script = isAway ? V.vent_away_off_script : V.vent_away_on_script;
+            return script
+              ? { action: 'perform-action', perform_action: 'script.turn_on', target: { entity_id: script } }
+              : { action: 'toggle' };
+          ]]]
+  styles:
+    card:
+      - background: "#1C1C1C"
+      - border: none
+      - border-radius: 16px
+      - box-shadow: none
+      - height: 100%
+      - padding: 12px 13px
+      - font-family: "'Poppins', sans-serif"
+    grid:
+      - grid-template-areas: '"header header header header header" "temps temps temps temps temps" "chart chart chart chart chart" "learned sp fan boost away"'
+      - grid-template-columns: 1fr auto auto auto auto
+      - grid-template-rows: min-content min-content 1fr min-content
+      - gap: "[[[ return variables.size === 'wall' ? '12px 8px' : '10px 6px' ]]]"
+      - height: 100%
+    custom_fields:
+      header:
+        - justify-self: start
+      temps:
+        - justify-self: start
+        - padding-left: 4px
+      chart:
+        - width: 100%
+        - align-self: center
+      learned:
+        - justify-self: start
+        - align-self: center
+        - padding-left: 4px
+      sp:
+        - align-self: center
+        - display: "[[[ return variables.vent_setpoint_control && states[variables.vent_setpoint_control] ? 'block' : 'none' ]]]"
+      fan:
+        - align-self: center
+        - display: "[[[ return variables.vent_automation && states[variables.vent_automation] ? 'block' : 'none' ]]]"
+      boost:
+        - align-self: center
+        - display: "[[[ return variables.vent_boost_script && states[variables.vent_boost_script] ? 'block' : 'none' ]]]"
+      away:
+        - align-self: center
+        - display: "[[[ return variables.vent_away && states[variables.vent_away] ? 'block' : 'none' ]]]"
+
+# ─── COMPACT CARD ─── 2 cols × 1 row on mobile: header, Outside / Room / CO₂ /
+#     Mode, one Away button. Tap opens the full card (vent_full_path).
+ventilation_compact:
+  template: house_entities
+  entity: "[[[ return variables.vent_fan_level || undefined ]]]"
+  show_name: false
+  show_icon: false
+  show_state: false
+  tap_action:
+    action: navigate
+    navigation_path: "[[[ return variables.vent_full_path ]]]"
+  custom_fields:
+    header: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined, on = id => s(id)?.state === 'on';
+        const heat = parseFloat(s(V.vent_heater)?.state) || 0;
+        const hasAuto = !!s(V.vent_automation);
+        let color = '#38f2e9', line;
+        if (!entity) { color = '#5b5b5c'; line = 'Not configured'; }
+        else if (on(V.vent_away)) line = 'Away';
+        else if (hasAuto && !on(V.vent_automation)) { color = '#5b5b5c'; line = 'Unit schedule'; }
+        else if (on(V.vent_night_cooling)) line = 'Night cooling';
+        else if (on(V.vent_override)) { color = '#eac578'; line = `Boost · ${entity.state}`; }
+        else line = `Fan ${entity.state}`;
+        if (heat > 2) { color = '#f2a14a'; line += ` · heater ${Math.round(heat)} %`; }
+        return `
+          <div style="display:flex;align-items:center;gap:9px">
+            <div style="background:#141414;border-radius:16px;padding:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+              <div style="background:${color};-webkit-mask:url(/local/assets/icons/fan-light.svg) center / contain no-repeat;mask:url(/local/assets/icons/fan-light.svg) center / contain no-repeat;width:26px;height:26px"></div>
+            </div>
+            <div style="text-align:left;line-height:1.3;min-width:0">
+              <div style="color:white;font-size:18px;font-weight:500">Ventilation</div>
+              <div style="color:#5b5b5c;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${line}</div>
+            </div>
+          </div>`;
+      ]]]
+    stats: |
+      [[[
+        const V = variables;
+        const num = id => { const n = parseFloat(id ? states[id]?.state : NaN); return isNaN(n) ? null : n; };
+        const tile = (val, unit, label, color = 'white') => `
+          <div style="text-align:left;min-width:0">
+            <div style="color:${color};font-size:24px;font-weight:500;letter-spacing:-0.07em;line-height:1;display:flex;align-items:flex-start;white-space:nowrap">${val}<span style="font-size:${unit === '°' ? 14 : 9}px;color:#5b5b5c;line-height:1;margin-left:2px;letter-spacing:0">${unit}</span></div>
+            <div style="color:#5b5b5c;font-size:11px;margin-top:4px">${label}</div>
+          </div>`;
+        const t = (id, label) => {
+          if (!id || !states[id]) return '';
+          const n = num(id);
+          return tile(n === null ? '–' : n.toFixed(1), '°', label);
+        };
+        let out = t(V.vent_outdoor, 'Outside') + t(V.vent_indoor, 'Room');
+        if (V.vent_co2 && states[V.vent_co2]) {
+          const c = num(V.vent_co2);
+          out += tile(c === null ? '–' : Math.round(c), 'ppm', 'CO₂', c > 1400 ? '#f2594a' : c > 1000 ? '#f2a14a' : 'white');
+        }
+        if (V.vent_mode && states[V.vent_mode]) {
+          out += `<div style="text-align:left;min-width:0">
+            <div style="color:white;font-size:16px;font-weight:500;line-height:24px;white-space:nowrap">${states[V.vent_mode].state}</div>
+            <div style="color:#5b5b5c;font-size:11px;margin-top:4px">Mode</div>
+          </div>`;
+        }
+        return `<div style="display:flex;gap:12px;align-items:flex-end">${out}</div>`;
+      ]]]
+    chart: |
+      [[[
+        // Fan level bar (Min … Boost), same as the full card, labels only
+        // under the active step to keep it compact
+        const V = variables;
+        const idx = entity?.attributes?.index ?? -1;
+        if (idx < 0) return '';
+        const fanOn = !V.vent_automation || !states[V.vent_automation] || states[V.vent_automation].state === 'on';
+        const on = fanOn ? '#38f2e9' : '#5b5b5c';
+        const names = ['Min', 'Low', 'Normal', 'High', 'V.high', 'Boost'];
+        return `<div style="display:flex;gap:4px">${names.map((n, i) => `
+          <div style="flex:1;text-align:center;min-width:0">
+            <div style="height:6px;border-radius:3px;background:${i <= idx ? on : '#4d5053'}"></div>
+            <div style="font-size:10px;margin-top:3px;color:${i === idx ? 'white' : '#5b5b5c'};white-space:nowrap">${n}</div>
+          </div>`).join('')}</div>`;
+      ]]]
+    away:
+      card:
+        type: custom:button-card
+        template: vent_button
+        entity: "[[[ return variables.vent_away || undefined ]]]"
+        variables:
+          icon: house-line-light
+          px: 44
+        tap_action: |
+          [[[
+            const V = variables, isAway = states[V.vent_away]?.state === 'on';
+            const script = isAway ? V.vent_away_off_script : V.vent_away_on_script;
+            return script
+              ? { action: 'perform-action', perform_action: 'script.turn_on', target: { entity_id: script } }
+              : { action: 'toggle' };
+          ]]]
+  styles:
+    card:
+      - background: "#1C1C1C"
+      - border: none
+      - border-radius: 16px
+      - box-shadow: none
+      - height: 100%
+      - padding: 12px 13px
+      - font-family: "'Poppins', sans-serif"
+    grid:
+      - grid-template-areas: '"header away" "stats stats" "chart chart"'
+      - grid-template-columns: minmax(0, 1fr) auto
+      - grid-template-rows: min-content 1fr min-content
+      - gap: 6px
+      - height: 100%
+    custom_fields:
+      header:
+        - justify-self: start
+        - min-width: "0"
+        - max-width: 100%
+      stats:
+        - justify-self: start
+        - align-self: center
+        - padding-left: 4px
+      chart:
+        - width: 100%
+      away:
+        - align-self: start
+        - display: "[[[ return variables.vent_away && states[variables.vent_away] ? 'block' : 'none' ]]]"

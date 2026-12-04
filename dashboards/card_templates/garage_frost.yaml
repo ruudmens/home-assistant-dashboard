@@ -1,0 +1,335 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# GARAGE FROST — full card (price chart) and compact card (mobile, 2 × 1)
+# Data: packages/garage_frost.yaml. Entities from house_entities.
+# Set `variables: { size: wall }` on the 472×472 wall tile, default = mobile.
+# ═══════════════════════════════════════════════════════════════════════════
+
+# The status line logic exists in both cards (button-card can't share JS
+# between templates): keep the two `header` fields in sync.
+
+frost_full:
+  template: house_entities
+  variables:
+    size: mobile
+  entity: "[[[ return variables.frost_plan || undefined ]]]"
+  show_name: false
+  show_icon: false
+  show_state: false
+  tap_action:
+    action: more-info
+  custom_fields:
+    header: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined;
+        const a = entity ? entity.attributes : {};
+        const st = entity ? entity.state : 'unavailable';
+        const enabled = !s(V.frost_enabled) || s(V.frost_enabled).state === 'on';
+        const manual = s(V.frost_manual)?.state === 'on';
+        const expected = s(V.frost_expected)?.state;
+        const rs = s(V.frost_run_start)?.attributes?.timestamp;
+        const dur = parseFloat(s(V.frost_block_duration)?.state) || parseFloat(a.duration_min) || 0;
+        const hm = d => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const day = d => {
+          const diff = Math.round((new Date(d).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 86400000);
+          return diff === 0 ? '' : diff === 1 ? 'tomorrow ' : new Date(d).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ';
+        };
+        let color = '#5b5b5c', line;
+        if (!entity) line = 'Not configured · map frost_plan';
+        else if (!enabled) line = 'Smart control off';
+        else if (manual) { color = '#eac578'; line = 'Manual · controller paused'; }
+        else if (expected === 'heat' && rs) { color = '#f2a14a'; line = `Heating until ${hm((rs + dur * 60) * 1000)}`; }
+        else if (st === 'heating') { color = '#f2a14a'; line = 'Starting block…'; }
+        else if (st === 'scheduled' && a.start) { color = '#38f2e9'; line = `Next block ${day(a.start)}${hm(a.start)} · ${a.duration_min} min`; }
+        else if (st === 'scheduled') { color = '#38f2e9'; line = 'Heating planned'; }
+        else if (st === 'not_needed') { color = '#38f2e9'; line = `No heating needed until ${day(a.horizon_end)}${hm(a.horizon_end)}`; }
+        else line = 'Planner unavailable';
+        if (a.mode === 'fallback') line += ' · fallback';
+        return `
+          <div style="display:flex;align-items:center;gap:9px">
+            <div style="background:#141414;border-radius:16px;padding:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+              <div style="background:${color};-webkit-mask:url(/local/assets/icons/asterisk-light.svg) center / contain no-repeat;mask:url(/local/assets/icons/asterisk-light.svg) center / contain no-repeat;width:26px;height:26px"></div>
+            </div>
+            <div style="text-align:left;line-height:1.3">
+              <div style="color:white;font-size:18px;font-weight:500">Garage frost</div>
+              <div style="color:#5b5b5c;font-size:12px">${line}</div>
+            </div>
+          </div>`;
+      ]]]
+    temps: |
+      [[[
+        const V = variables, wall = V.size === 'wall';
+        const tile = (id, label) => {
+          if (!id || !states[id]) return '';
+          const n = parseFloat(states[id].state), val = isNaN(n) ? '–' : n.toFixed(1);
+          return `
+          <div style="text-align:left">
+            <div style="color:white;font-size:${wall ? 34 : 28}px;font-weight:500;letter-spacing:-0.07em;line-height:1;display:flex;align-items:flex-start">${val}<span style="font-size:${wall ? 18 : 16}px;color:#5b5b5c;line-height:1;margin-left:2px">°</span></div>
+            <div style="color:#5b5b5c;font-size:11px;margin-top:4px">${label}</div>
+          </div>`;
+        };
+        return `<div style="display:flex;gap:${wall ? 26 : 18}px">
+          ${tile(V.frost_indoor, 'Inside')}
+          ${tile(V.frost_outdoor, 'Outside')}
+          ${tile(V.frost_min_temp, 'Minimum')}
+        </div>`;
+      ]]]
+    chart: |
+      [[[
+        const V = variables, wall = V.size === 'wall', s = id => id ? states[id] : undefined;
+        const raw = s(V.price)?.attributes?.data || [];
+        const pts = raw
+          .map(d => ({ t: new Date(String(d.start_time).replace(' ', 'T')).getTime(), v: parseFloat(d.price_per_kwh) }))
+          .filter(p => !isNaN(p.t) && !isNaN(p.v))
+          .sort((a, b) => a.t - b.t);
+        if (pts.length < 2) return `<div style="color:#5b5b5c;font-size:12px;text-align:center">No price data</div>`;
+        const slot = pts[1].t - pts[0].t;
+        const now = Date.now();
+        const vis = pts.filter(p => p.t + slot > now);
+        if (!vis.length) return `<div style="color:#5b5b5c;font-size:12px;text-align:center">No upcoming prices</div>`;
+        const W = wall ? 446 : 340, H = wall ? 160 : 130, top = 18, bottom = 16, ch = H - top - bottom;
+        const t0 = vis[0].t, t1 = vis[vis.length - 1].t + slot;
+        const x = t => (t - t0) / (t1 - t0) * W;
+        const vals = vis.map(p => p.v);
+        const vmax = Math.max(...vals), vmin = Math.min(0, ...vals);
+        const y = v => top + ch - (v - vmin) / ((vmax - vmin) || 1) * ch;
+        const y0 = y(0);
+
+        // Running (orange) and planned (cyan) blocks
+        const a = entity ? entity.attributes : {};
+        const blocks = [];
+        const rs = s(V.frost_run_start)?.attributes?.timestamp;
+        const dur = parseFloat(s(V.frost_block_duration)?.state) || parseFloat(a.duration_min) || 0;
+        const startMs = a.start ? new Date(a.start).getTime() : NaN;
+        const lenMs = (parseFloat(a.duration_min) || 0) * 60000;
+        if (s(V.frost_expected)?.state === 'heat' && rs)
+          blocks.push({ s: rs * 1000, e: (rs + dur * 60) * 1000, c: '#f2a14a' });
+        // Planner says "run now" but the controller hasn't started the unit yet
+        // (up to 5 min): show the block as running already.
+        else if (entity?.state === 'heating' && !isNaN(startMs))
+          blocks.push({ s: startMs, e: startMs + lenMs, c: '#f2a14a' });
+        if (entity?.state === 'scheduled' && !isNaN(startMs))
+          blocks.push({ s: startMs, e: startMs + lenMs, c: '#38f2e9' });
+        const blockOf = p => blocks.find(b => p.t < b.e && p.t + slot > b.s);
+
+        const bw = Math.max(x(t0 + slot) - x(t0) - (slot <= 900000 ? 0.6 : 1.5), 0.8);
+        let svg = '';
+        for (const p of vis) {
+          const b = blockOf(p), yv = y(p.v);
+          svg += `<rect x="${x(p.t).toFixed(1)}" y="${Math.min(yv, y0).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(Math.abs(y0 - yv), 0.5).toFixed(1)}" rx="1" fill="${b ? b.c : '#4d5053'}"/>`;
+        }
+        // Hour labels every 6 h, faint line at midnight
+        const first = new Date(t0); first.setMinutes(0, 0, 0);
+        for (let t = first.getTime() + 3600000; t < t1; t += 3600000) {
+          const h = new Date(t).getHours();
+          if (h % 6) continue;
+          const lbl = h === 0 ? new Date(t).toLocaleDateString('en-GB', { weekday: 'short' }) : String(h).padStart(2, '0');
+          if (h === 0) svg += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${y0}" stroke="#5b5b5c" stroke-width="0.6" stroke-dasharray="2 3"/>`;
+          svg += `<text x="${x(t)}" y="${H - 2}" fill="#5b5b5c" font-size="10" text-anchor="middle">${lbl}</text>`;
+        }
+        // Deadline marker (garage would drop below min + margin without heating)
+        if (a.deadline && entity?.state === 'scheduled') {
+          const xd = x(new Date(a.deadline).getTime());
+          if (xd > 0 && xd < W) svg += `<line x1="${xd}" x2="${xd}" y1="${top - 4}" y2="${y0}" stroke="#e5534b" stroke-width="1" stroke-dasharray="3 2"/>
+            <text x="${Math.min(xd + 3, W - 40)}" y="${top - 6}" fill="#e5534b" font-size="9">deadline</text>`;
+        }
+        // Now marker
+        const xn = x(now);
+        svg += `<line x1="${xn}" x2="${xn}" y1="${top - 4}" y2="${y0}" stroke="white" stroke-opacity="0.6" stroke-width="1"/>`;
+        const k = parseFloat(V.price_factor) || 1, u = V.price_unit || '';
+        const pr = v => Math.round(v * k);
+        return `
+          <div style="display:flex;justify-content:space-between;color:#5b5b5c;font-size:${wall ? 11 : 10}px;margin-bottom:2px">
+            <span>${wall ? 'Price ' : ''}${u}/kWh · ${pr(Math.min(...vals))}–${pr(vmax)}</span>
+            <span><span style="color:#38f2e9">■</span> planned &nbsp;<span style="color:#f2a14a">■</span> running</span>
+          </div>
+          <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${svg}</svg>`;
+      ]]]
+    learned: |
+      [[[
+        const V = variables, wall = V.size === 'wall';
+        const n = (id, d) => { const v = parseFloat(id ? states[id]?.state : NaN); return isNaN(v) ? null : v.toFixed(d); };
+        const item = (val, label) => val === null ? '' : `<div><div style="color:white;font-size:${wall ? 16 : 14}px;font-weight:500">${val}</div><div style="color:#5b5b5c;font-size:10px">${label}</div></div>`;
+        const stop = V.frost_run_stop ? states[V.frost_run_stop]?.attributes?.timestamp : null;
+        const last = stop ? new Date(stop * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+        const tau = n(V.frost_tau, 0), rate = n(V.frost_heat_rate, 1);
+        return `<div style="display:flex;gap:${wall ? 16 : 14}px;text-align:left">
+          ${item(tau === null ? null : tau + ' h', 'Cooling τ')}
+          ${item(rate === null ? null : rate + ' °/h', 'Heat rate @0°')}
+          ${item(last, 'Last block')}
+        </div>`;
+      ]]]
+    auto:
+      card:
+        type: custom:button-card
+        template: vent_button
+        entity: "[[[ return variables.frost_enabled || undefined ]]]"
+        variables:
+          icon: asterisk-light
+          px: "[[[ return variables.size === 'wall' ? 56 : 48 ]]]"
+        tap_action:
+          action: toggle
+  styles:
+    card:
+      - background: "#1C1C1C"
+      - border: none
+      - border-radius: 16px
+      - box-shadow: none
+      - height: 100%
+      - padding: 12px 13px
+      - font-family: "'Poppins', sans-serif"
+    grid:
+      - grid-template-areas: '"header header header" "temps temps temps" "chart chart chart" "learned auto auto"'
+      - grid-template-columns: 1fr auto auto
+      - grid-template-rows: min-content min-content 1fr min-content
+      - gap: "[[[ return variables.size === 'wall' ? '12px 6px' : '10px 6px' ]]]"
+      - height: 100%
+    custom_fields:
+      header:
+        - justify-self: start
+      temps:
+        - justify-self: start
+        - padding-left: 4px
+      chart:
+        - width: 100%
+        - align-self: center
+      learned:
+        - justify-self: start
+        - align-self: center
+        - padding-left: 4px
+      auto:
+        - align-self: center
+        - display: "[[[ return variables.frost_enabled && states[variables.frost_enabled] ? 'block' : 'none' ]]]"
+
+# ─── COMPACT ─── 2 cols × 1 row: next action as the status line, then
+#     Inside / Outside / Minimum. Tap opens the full card (frost_full_path).
+frost_compact:
+  template: house_entities
+  entity: "[[[ return variables.frost_plan || undefined ]]]"
+  show_name: false
+  show_icon: false
+  show_state: false
+  tap_action:
+    action: navigate
+    navigation_path: "[[[ return variables.frost_full_path ]]]"
+  custom_fields:
+    header: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined;
+        const a = entity ? entity.attributes : {};
+        const st = entity ? entity.state : 'unavailable';
+        const enabled = !s(V.frost_enabled) || s(V.frost_enabled).state === 'on';
+        const manual = s(V.frost_manual)?.state === 'on';
+        const expected = s(V.frost_expected)?.state;
+        const rs = s(V.frost_run_start)?.attributes?.timestamp;
+        const dur = parseFloat(s(V.frost_block_duration)?.state) || parseFloat(a.duration_min) || 0;
+        const hm = d => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const day = d => {
+          const diff = Math.round((new Date(d).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 86400000);
+          return diff === 0 ? '' : diff === 1 ? 'tomorrow ' : new Date(d).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ';
+        };
+        let color = '#5b5b5c', line;
+        if (!entity) line = 'Not configured';
+        else if (!enabled) line = 'Smart control off';
+        else if (manual) { color = '#eac578'; line = 'Manual · controller paused'; }
+        else if (expected === 'heat' && rs) { color = '#f2a14a'; line = `Heating until ${hm((rs + dur * 60) * 1000)}`; }
+        else if (st === 'heating') { color = '#f2a14a'; line = 'Heating starts now'; }
+        else if (st === 'scheduled' && a.start) {
+          const s0 = new Date(a.start).getTime(), e0 = s0 + (parseFloat(a.duration_min) || 0) * 60000;
+          color = '#38f2e9'; line = `Next heating ${day(s0)}${hm(s0)}–${hm(e0)}`;
+        }
+        else if (st === 'scheduled') { color = '#38f2e9'; line = 'Heating planned'; }
+        else if (st === 'not_needed') { color = '#38f2e9'; line = `No heating needed until ${day(a.horizon_end)}${hm(a.horizon_end)}`; }
+        else line = 'Planner unavailable';
+        return `
+          <div style="display:flex;align-items:center;gap:9px">
+            <div style="background:#141414;border-radius:16px;padding:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <div style="background:${color};-webkit-mask:url(/local/assets/icons/asterisk-light.svg) center / contain no-repeat;mask:url(/local/assets/icons/asterisk-light.svg) center / contain no-repeat;width:26px;height:26px"></div>
+            </div>
+            <div style="text-align:left;line-height:1.3;min-width:0">
+              <div style="color:white;font-size:18px;font-weight:500">Garage frost</div>
+              <div style="color:#5b5b5c;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${line}</div>
+            </div>
+          </div>`;
+      ]]]
+    stats: |
+      [[[
+        const V = variables;
+        const tile = (id, label) => {
+          if (!id || !states[id]) return '';
+          const n = parseFloat(states[id].state), val = isNaN(n) ? '–' : n.toFixed(1);
+          return `
+          <div style="text-align:left">
+            <div style="color:white;font-size:24px;font-weight:500;letter-spacing:-0.07em;line-height:1;display:flex;align-items:flex-start">${val}<span style="font-size:14px;color:#5b5b5c;line-height:1;margin-left:2px">°</span></div>
+            <div style="color:#5b5b5c;font-size:11px;margin-top:4px">${label}</div>
+          </div>`;
+        };
+        return `<div style="display:flex;gap:18px">
+          ${tile(V.frost_indoor, 'Inside')}
+          ${tile(V.frost_outdoor, 'Outside')}
+          ${tile(V.frost_min_temp, 'Minimum')}
+        </div>`;
+      ]]]
+    chart: |
+      [[[
+        // Mini price chart: next 24 h, planned (cyan) / running (orange) blocks
+        const V = variables, s = id => id ? states[id] : undefined;
+        const raw = s(V.price)?.attributes?.data || [];
+        const pts = raw
+          .map(d => ({ t: new Date(String(d.start_time).replace(' ', 'T')).getTime(), v: parseFloat(d.price_per_kwh) }))
+          .filter(p => !isNaN(p.t) && !isNaN(p.v))
+          .sort((a, b) => a.t - b.t);
+        if (pts.length < 2) return '';
+        const slot = pts[1].t - pts[0].t, now = Date.now();
+        const vis = pts.filter(p => p.t + slot > now && p.t < now + 24 * 3600000);
+        if (!vis.length) return '';
+        const a = entity ? entity.attributes : {};
+        const blocks = [];
+        const rs = s(V.frost_run_start)?.attributes?.timestamp;
+        const dur = parseFloat(s(V.frost_block_duration)?.state) || parseFloat(a.duration_min) || 0;
+        const startMs = a.start ? new Date(a.start).getTime() : NaN;
+        const lenMs = (parseFloat(a.duration_min) || 0) * 60000;
+        if (s(V.frost_expected)?.state === 'heat' && rs) blocks.push({ s: rs * 1000, e: (rs + dur * 60) * 1000, c: '#f2a14a' });
+        else if (entity?.state === 'heating' && !isNaN(startMs)) blocks.push({ s: startMs, e: startMs + lenMs, c: '#f2a14a' });
+        if (entity?.state === 'scheduled' && !isNaN(startMs)) blocks.push({ s: startMs, e: startMs + lenMs, c: '#38f2e9' });
+        const W = 340, H = 30;
+        const t0 = vis[0].t, t1 = vis[vis.length - 1].t + slot;
+        const x = t => (t - t0) / (t1 - t0) * W;
+        const vals = vis.map(p => p.v), vmax = Math.max(...vals), vmin = Math.min(0, ...vals);
+        const y = v => H - (v - vmin) / ((vmax - vmin) || 1) * (H - 2);
+        const bw = Math.max(x(t0 + slot) - x(t0) - (slot <= 900000 ? 0.6 : 1.5), 0.8);
+        let svg = '';
+        for (const p of vis) {
+          const b = blocks.find(b => p.t < b.e && p.t + slot > b.s), yv = y(p.v);
+          svg += `<rect x="${x(p.t).toFixed(1)}" y="${yv.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(H - yv, 0.5).toFixed(1)}" rx="1" fill="${b ? b.c : '#4d5053'}"/>`;
+        }
+        const hh = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" style="display:block">${svg}</svg>
+          <div style="display:flex;justify-content:space-between;color:#5b5b5c;font-size:10px;margin-top:3px">
+            <span>Now</span><span>${hh(Math.round((t0 + (t1 - t0) / 2) / 3600000) * 3600000)}</span><span>${hh(t1)}</span>
+          </div>`;
+      ]]]
+  styles:
+    card:
+      - background: "#1C1C1C"
+      - border: none
+      - border-radius: 16px
+      - box-shadow: none
+      - height: 100%
+      - padding: 12px 13px
+      - font-family: "'Poppins', sans-serif"
+    grid:
+      - grid-template-areas: '"header" "stats" "chart"'
+      - grid-template-columns: minmax(0, 1fr)
+      - grid-template-rows: min-content 1fr min-content
+      - height: 100%
+    custom_fields:
+      header:
+        - justify-self: start
+        - min-width: "0"
+        - max-width: 100%
+      stats:
+        - justify-self: start
+        - align-self: center
+        - padding-left: 4px
+      chart:
+        - width: 100%

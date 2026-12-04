@@ -1,0 +1,191 @@
+title: Game Room
+# Card templates shared with the other dashboards: dashboards/card_templates/.
+button_card_templates: !include_dir_merge_named card_templates
+kiosk_mode:
+  user_settings:
+    - users:
+        - walldisplay
+      hide_header: true
+      hide_sidebar: true
+views:
+  - title: Game Room
+    path: game-room
+    panel: true
+    background: "#0d0f10"
+    cards:
+      - type: custom:layout-card
+        layout_type: grid
+        layout:
+          # Total: 960×472px (≈961×473)
+          # Sidebar: 52px, fixed
+          # Scroll track: the rest (902px visible), slides horizontally
+          #   Area image: 209px+209px = 418px (+ gap) = 424px wide
+          #   Cards: 233px each = square (row height = 233px)
+          # 233+233 + 6px gap = 472px tall
+          grid-template-columns: 52px minmax(0, 1fr)
+          grid-template-rows: 472px
+          gap: 6px
+          padding: 0
+          margin: 0
+        card_mod:
+          style: |
+            ha-card {
+              background: transparent !important;
+              border: none !important;
+              box-shadow: none !important;
+              border-radius: 0 !important;
+              margin: 0 !important;
+            }
+
+        cards:
+
+          # ─── SIDEBAR ─── col 1 ────────────────────────────────────────
+          # Black strip flush with screen edge, 3 nav icons centered
+          - type: custom:layout-card
+            layout_type: grid
+            layout:
+              grid-template-columns: 1fr
+              grid-template-rows: auto auto auto
+              align-content: center
+              justify-items: start
+              gap: 20px
+              padding: 0 0 0 4px
+            view_layout:
+              grid-column: 1 / 2
+              grid-row: 1 / 2
+            card_mod:
+              style: |
+                ha-card {
+                  background: #000000 !important;
+                  border: none !important;
+                  border-radius: 0 !important;
+                  box-shadow: none !important;
+                  height: 100%;
+                  margin: 0;
+                }
+            cards:
+              # Home (inactive)
+              - type: custom:button-card
+                show_icon: false
+                show_name: false
+                show_entity_picture: true
+                entity_picture: /local/assets/icons/home.png
+                tap_action:
+                  action: navigate
+                  navigation_path: /tablet-home/home
+                styles:
+                  card:
+                    - background: transparent
+                    - border: none
+                    - box-shadow: none
+                    - width: 44px
+                    - height: 44px
+                    - border-radius: 10px
+                    - margin-left: -10px
+                  entity_picture:
+                    - width: 28px
+                    - height: 28px
+                    - border-radius: 0
+
+              # Garage (inactive)
+              - type: custom:button-card
+                show_icon: false
+                show_name: false
+                show_entity_picture: true
+                entity_picture: /local/assets/icons/garage.png
+                tap_action:
+                  action: navigate
+                  navigation_path: /tablet-garage/garage
+                styles:
+                  card:
+                    - background: transparent
+                    - border: none
+                    - box-shadow: none
+                    - width: 44px
+                    - height: 44px
+                    - border-radius: 10px
+                    - margin-left: -10px
+                  entity_picture:
+                    - width: 28px
+                    - height: 28px
+                    - border-radius: 0
+
+              # Game room (active — this dashboard)
+              - type: custom:button-card
+                show_icon: false
+                show_name: false
+                show_entity_picture: true
+                entity_picture: /local/assets/icons/gameroom-active.png
+                tap_action:
+                  action: navigate
+                  navigation_path: /tablet-game-room/game-room
+                styles:
+                  card:
+                    - background: transparent
+                    - border: none
+                    - box-shadow: none
+                    - width: 44px
+                    - height: 44px
+                    - border-radius: 10px
+                    - margin-left: -10px
+                  entity_picture:
+                    - width: 28px
+                    - height: 28px
+                    - border-radius: 0
+
+          # ─── SCROLL TRACK ─── col 2 ──────────────────────────────────────
+          # scroll-track-card (dashboards/scroll-track-card.js) makes the inner grid
+          # scrollable with a soft edge bounce.
+          # Visible width: 960 - 52 - 6 = 902px. Tiles past that slide in from
+          # the right; the sidebar stays put. Add a column + card to extend.
+          - type: custom:scroll-track-card
+            view_layout:
+              grid-column: 2 / 3
+              grid-row: 1 / 2
+            card:
+              type: custom:layout-card
+              layout_type: grid
+              layout:
+                grid-template-columns: 209px 209px 233px 233px
+                grid-template-rows: 233px 233px
+                gap: 6px
+                padding: 0
+                margin: 0
+              cards:
+
+                # ─── AREA IMAGE ─── cols 1-2, rows 1-2 ──────────────────────────
+                # Template room_hero + room_images: photo follows lights × TV power
+                - type: custom:button-card
+                  template: [room_hero, room_images]
+                  view_layout:
+                    grid-column: 1 / 3
+                    grid-row: 1 / 3
+                  variables:
+                    position: center bottom
+                    light: light.game_room
+                    tv: media_player.game_room_tv
+                    img_pattern: gaming_lounge_lights_{light}_tv_{tv}.png
+
+                # ─── LIGHTS ─── col 3, rows 1-2 ─ 233×472px ─────────────────────
+                # Dimmer: tap the header to toggle, hold for more-info, drag the
+                # slider to dim (dashboards/light-dimmer-card.js)
+                - type: custom:light-dimmer-card
+                  view_layout:
+                    grid-column: 3 / 4
+                    grid-row: 1 / 3
+                  entity: light.game_room
+                  name: Lights
+                  area: Game room
+
+                # ─── TV ─── col 4, rows 1-2 ─ 233×472px ─────────────────────────
+                # Shared template (card_templates/tv.yaml), entity mapped in
+                # card_templates/entities.yaml
+                - type: custom:button-card
+                  template: tv_tile
+                  view_layout:
+                    grid-column: 4 / 5
+                    grid-row: 1 / 3
+                  # fixed height, same as the area image (height: 100% fell short)
+                  styles:
+                    card:
+                      - height: 472px

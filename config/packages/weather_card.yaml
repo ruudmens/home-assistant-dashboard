@@ -1,0 +1,84 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# Weather card data
+#
+# The dashboard weather tile reads one small sensor instead of calling
+# weather.get_forecasts from the browser (keeps the wall display light).
+# Refreshes every 30 min and whenever the weather entity changes.
+#
+#   state       current condition (sunny, cloudy, rainy, …)
+#   temperature current temperature
+#   high / low  high and low over the next 24 hours (hourly forecast,
+#               falls back to the daily forecast)
+#   hours       next 24 hours: [{t, temp, cond, rain}]
+#
+# Using another weather integration? Replace every weather.forecast_home
+# below (trigger, both actions and the `w` variable) with your entity.
+# ═══════════════════════════════════════════════════════════════════════════
+template:
+  - trigger:
+      - trigger: time_pattern
+        minutes: "/30"
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: weather.forecast_home
+    action:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.forecast_home
+        data:
+          type: hourly
+        response_variable: fc_hourly
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.forecast_home
+        data:
+          type: daily
+        response_variable: fc_daily
+      - variables:
+          w: weather.forecast_home
+          hourly: >-
+            {{ (fc_hourly[w].forecast if fc_hourly is defined and w in fc_hourly else []) }}
+          daily: >-
+            {{ (fc_daily[w].forecast if fc_daily is defined and w in fc_daily else []) }}
+          next_hours: >-
+            {%- set ns = namespace(out=[]) -%}
+            {%- for h in hourly if as_datetime(h.datetime) > now() - timedelta(hours=1) -%}
+              {%- if ns.out | length < 24 -%}
+                {%- set ns.out = ns.out + [{
+                  't': h.datetime,
+                  'temp': h.temperature | round(1),
+                  'cond': h.condition,
+                  'rain': h.precipitation | default(0) | float(0) | round(1)
+                }] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.out }}
+          # High/low over the next 24 hours (same span as the card's chart).
+          # met.no's daily "today" entry only covers the hours left in the
+          # day, so in the evening its high and low collapse to one value.
+          today: >-
+            {%- set cur = state_attr(w, 'temperature') -%}
+            {%- set temps = next_hours | map(attribute='temp') | list + ([cur] if cur is number else []) -%}
+            {%- set d = daily | selectattr('datetime', 'search', now().date() | string) | list -%}
+            {%- if temps | length > 1 -%}
+              {{ {'high': temps | max, 'low': temps | min} }}
+            {%- elif d -%}
+              {{ {'high': d[0].temperature, 'low': d[0].templow | default(none)} }}
+            {%- else -%}
+              {{ {'high': none, 'low': none} }}
+            {%- endif -%}
+    sensor:
+      - name: "Weather card"
+        unique_id: weather_card
+        icon: mdi:weather-partly-cloudy
+        state: "{{ states(w) }}"
+        availability: "{{ states(w) not in ['unavailable', 'unknown'] }}"
+        attributes:
+          temperature: "{{ state_attr(w, 'temperature') }}"
+          unit: "{{ state_attr(w, 'temperature_unit') }}"
+          high: "{{ today.high | round(0) if today.high is number else none }}"
+          low: "{{ today.low | round(0) if today.low is number else none }}"
+          hours: "{{ next_hours }}"

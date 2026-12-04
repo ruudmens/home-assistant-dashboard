@@ -1,0 +1,18 @@
+# Throwaway Home Assistant with fake entities, used to preview the dashboards
+# and to generate the screenshots. Nothing here touches a real home.
+#   docker compose up -d
+#   python seed.py          (onboards, seeds the fake states, prints the URL)
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: ha-dashboard-demo
+    ports:
+      - "8124:8123"
+    volumes:
+      - ./config:/config
+      - ../dashboards:/config/dashboards:ro
+      - ../themes:/config/themes:ro
+      - ../assets:/config/www/assets:ro
+      - ../dashboards:/config/www/dashboards:ro
+    environment:
+      - TZ=Europe/Stockholm

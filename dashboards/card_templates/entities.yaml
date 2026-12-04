@@ -1,0 +1,113 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# ENTITY MAP — the one place to point the shared cards at your own entities.
+#
+# Every card template in this folder inherits `house_entities`, so the cards
+# never hard-code an entity ID. Map a key to your entity, or leave it empty
+# ("") to hide that field / button. A card whose main entity is missing shows
+# a short "not configured" line instead of breaking.
+#
+# Loaded by every dashboard with:
+#   button_card_templates: !include_dir_merge_named card_templates
+# ═══════════════════════════════════════════════════════════════════════════
+house_entities:
+  variables:
+
+    # ─── VENTILATION (FTX unit — Heru here; Flexit, Nilan, … map their own) ───
+    vent_fan_level: sensor.vent_fan_level            # state = level name; optional attrs: index (0-5), reason
+    vent_mode: input_select.house_mode               # "Mode" stat on the compact card
+    vent_outdoor: sensor.vent_outdoor_temperature
+    vent_recovered: sensor.vent_heat_recovery_temperature
+    vent_supply_temp: sensor.vent_supply_air_temperature
+    vent_indoor: sensor.vent_indoor_temp
+    vent_co2: sensor.vent_co2
+    vent_humidity: sensor.vent_humidity
+    vent_supply_fan: sensor.vent_current_supply_fan_power      # %
+    vent_exhaust_fan: sensor.vent_current_exhaust_fan_power    # %
+    vent_supply_flow: sensor.vent_supply_flow_est              # l/s
+    vent_exhaust_flow: sensor.vent_exhaust_flow_est            # l/s
+    vent_rotor: sensor.vent_current_heat_cold_recovery_power   # %
+    vent_efficiency: sensor.vent_recycle_efficiency            # %
+    vent_heater: sensor.vent_current_heating_power             # %
+    vent_heater_daily: sensor.vent_heater_load_daily           # %·h today
+    vent_climate: climate.ventilation                         # unit setpoint (attr temperature)
+    vent_target_setpoint: sensor.vent_target_setpoint
+    vent_achievable_supply: sensor.vent_achievable_supply_temp # "Rotor can do" (wall only)
+    vent_setpoint_trim: input_number.vent_setpoint_trim
+    vent_automation: input_boolean.vent_automation_enabled     # fan button
+    vent_setpoint_control: input_boolean.vent_setpoint_control_enabled  # setpoint button
+    vent_override: input_boolean.vent_manual_override          # boost button state
+    vent_override_until: input_datetime.vent_override_until
+    vent_night_cooling: binary_sensor.vent_night_cooling_active
+    vent_boost_script: script.vent_boost_30min                 # boost button action
+    vent_away: input_boolean.house_away                        # away button state
+    vent_away_on_script: script.vent_away                      # empty → the away button toggles vent_away
+    vent_away_off_script: script.vent_home
+    vent_full_path: /mobile-dashboard/ventilation              # where the compact card opens
+
+    # ─── GARAGE FROST (packages/garage_frost.yaml) ───
+    frost_plan: sensor.garage_frost_plan
+    frost_enabled: input_boolean.garage_frost_enabled
+    frost_manual: input_boolean.garage_frost_manual
+    frost_expected: input_select.garage_frost_expected
+    frost_run_start: input_datetime.garage_frost_run_start
+    frost_run_stop: input_datetime.garage_frost_run_stop
+    frost_block_duration: input_number.garage_frost_block_duration
+    frost_indoor: sensor.garage_frost_indoor_temp
+    frost_outdoor: sensor.garage_frost_outdoor_temp
+    frost_min_temp: input_number.garage_frost_min_temp
+    frost_tau: input_number.garage_frost_tau
+    frost_heat_rate: input_number.garage_frost_heat_rate
+    frost_full_path: /mobile-dashboard/garage-frost
+
+    # ─── ENERGY PRICE (Tibber: attribute data = [{start_time, price_per_kwh}]) ───
+    price: sensor.electricity_prices
+    price_unit: öre
+    price_factor: 100                                # price_per_kwh × factor = shown unit
+
+    # ─── WEATHER (packages/weather_card.yaml builds this from weather.*) ───
+    weather: sensor.weather_card
+
+    # ─── GAME ROOM TV ───
+    tv: media_player.game_room_tv
+    tv_power: ""                                     # optional: binary_sensor/switch, or a W sensor on the TV's plug
+    tv_power_watts: 15                               # above this the TV counts as on
+
+    # ─── CAR (core Volvo integration) ───
+    car_name: Car
+    car_battery: sensor.car_battery
+    car_range_electric: sensor.car_distance_to_empty_battery
+    car_range_fuel: sensor.car_distance_to_empty_tank
+    car_fuel_amount: sensor.car_fuel_amount
+    car_fuel_capacity: 50                            # litres, used for fuel %
+    car_connection: sensor.car_charging_connection_status   # connected / disconnected
+    car_charging: sensor.car_charging_status  # idle / scheduled / charging / done / error
+    car_charge_time: sensor.car_estimated_charging_time     # minutes
+    car_charge_target: sensor.car_target_battery_charge_level
+    car_charge_ready_by: ""                          # no ready-by / schedule window entity in the Volvo integration
+    car_lock: lock.car
+    car_location: device_tracker.car
+    car_cabin_temp: ""                               # not exposed by the Volvo integration
+    car_climate_start: button.car_start_climatisation   # pre-heat button (tap)
+    car_climate_stop: button.car_stop_climatisation     # pre-heat button (hold)
+    car_charge_now: ""                               # no charging control in the Volvo integration
+    car_charging_power: sensor.car_charging_power         # W
+    car_charging_type: sensor.car_charging_type           # ac / dc / none
+    car_openings:                                    # doors, windows, hatches: hero says what's open
+      - binary_sensor.car_door_front_left
+      - binary_sensor.car_door_front_right
+      - binary_sensor.car_door_rear_left
+      - binary_sensor.car_door_rear_right
+      - binary_sensor.car_tailgate
+      - binary_sensor.car_bonnet
+      - binary_sensor.car_window_front_left
+      - binary_sensor.car_window_front_right
+      - binary_sensor.car_window_rear_left
+      - binary_sensor.car_window_rear_right
+      - binary_sensor.car_sunroof
+    car_images: sensor.car_images             # one attribute per view (see configuration.yaml)
+    car_image_hero: exterior_side_left               # side view, front left; the hero crops the rear
+    car_image_fallback: /local/assets/car.png
+    # Rear view shown while plugged in (the tile shows its left half). Local copy of the
+    # Volvo API image (exterior/…/angle=6&bg=00000000&w=1920); empty → API attribute exterior_back
+    car_image_plugged: /local/assets/car-charging.png
+    car_path: /mobile-dashboard/car

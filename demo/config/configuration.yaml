@@ -1,0 +1,51 @@
+default_config:
+
+homeassistant:
+  name: Demo Home
+  unit_system: metric
+  time_zone: Europe/Stockholm
+  latitude: 59.33
+  longitude: 18.07
+  elevation: 10
+
+frontend:
+  themes: !include_dir_merge_named themes
+
+lovelace:
+  resource_mode: yaml
+  resources:
+    - { url: /local/community/button-card.js, type: module }
+    - { url: /local/community/layout-card.js, type: module }
+    - { url: /local/community/card-mod.js, type: module }
+    - { url: /local/community/stack-in-card.js, type: module }
+    - { url: /local/community/kiosk-mode.js, type: module }
+    - { url: /local/community/price-timeline-card.js, type: module }
+    - { url: /local/dashboards/garage-climate-card.js, type: module }
+    - { url: /local/dashboards/light-dimmer-card.js, type: module }
+    - { url: /local/dashboards/scroll-track-card.js, type: module }
+  dashboards:
+    tablet-home:
+      mode: yaml
+      title: Home
+      icon: mdi:tablet
+      filename: dashboards/home_dashboard.yaml
+    tablet-garage:
+      mode: yaml
+      title: Garage
+      icon: mdi:garage
+      filename: dashboards/garage_dashboard.yaml
+    tablet-bedroom:
+      mode: yaml
+      title: Bedroom
+      icon: mdi:bed
+      filename: dashboards/bedroom_dashboard.yaml
+    tablet-game-room:
+      mode: yaml
+      title: Game room
+      icon: mdi:gamepad-variant
+      filename: dashboards/game_room_dashboard.yaml
+    mobile-dashboard:
+      mode: yaml
+      title: Mobile
+      icon: mdi:cellphone
+      filename: dashboards/mobile_dashboard.yaml

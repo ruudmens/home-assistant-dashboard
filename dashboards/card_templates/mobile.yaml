@@ -1,0 +1,272 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# MOBILE — nav bar, room hero, square tile, sub-page header
+# (moved out of mobile_dashboard.yaml so all dashboards share one template set)
+# ═══════════════════════════════════════════════════════════════════════════
+
+# ─── NAV ITEM ─── icon only, active when the current URL is its view ──────
+mobile_nav_item:
+  variables:
+    path: home
+  show_name: false
+  show_icon: false
+  show_entity_picture: true
+  styles:
+    card:
+      - background: transparent
+      - border: none
+      - box-shadow: none
+      - padding: 6px 0
+      - width: 72px
+    grid:
+      - grid-template-areas: '"i"'
+      - grid-template-rows: 28px
+      - justify-items: center
+    entity_picture:
+      - width: 26px
+      - height: 26px
+      - border-radius: 0
+
+# ─── BOTTOM NAV BAR ─── horizontal version of the tablet sidebar ──────────
+# Fixed to the viewport bottom, semi-transparent with a blur so the tiles
+# scrolling underneath stay faintly visible. Sub-pages (car, ventilation,
+# garage frost) light up the room they belong to.
+mobile_nav_bar:
+  show_name: false
+  show_icon: false
+  tap_action:
+    action: none
+  custom_fields:
+    home:
+      card:
+        type: custom:button-card
+        template: mobile_nav_item
+        name: Home
+        entity_picture: >
+          [[[[
+            const p = location.pathname;
+            return ['/home', '/car', '/ventilation'].some(s => p.endsWith(s))
+              ? '/local/assets/icons/home-active.png'
+              : '/local/assets/icons/home.png';
+          ]]]]
+        tap_action:
+          action: navigate
+          navigation_path: /mobile-dashboard/home
+        # Header is hidden by kiosk_mode, so long-press Home is the way back
+        # to the regular HA UI (its toolbar has the sidebar menu button).
+        hold_action:
+          action: navigate
+          navigation_path: /config
+    garage:
+      card:
+        type: custom:button-card
+        template: mobile_nav_item
+        name: Garage
+        entity_picture: >
+          [[[[
+            const p = location.pathname;
+            return ['/garage', '/garage-frost'].some(s => p.endsWith(s))
+              ? '/local/assets/icons/garage-active.png'
+              : '/local/assets/icons/garage.png';
+          ]]]]
+        tap_action:
+          action: navigate
+          navigation_path: /mobile-dashboard/garage
+    game:
+      card:
+        type: custom:button-card
+        template: mobile_nav_item
+        name: Game room
+        entity_picture: >
+          [[[[
+            return location.pathname.endsWith('/game-room')
+              ? '/local/assets/icons/gameroom-active.png'
+              : '/local/assets/icons/gameroom.png';
+          ]]]]
+        tap_action:
+          action: navigate
+          navigation_path: /mobile-dashboard/game-room
+  styles:
+    card:
+      - position: fixed
+      - left: "0"
+      - right: "0"
+      - bottom: "0"
+      - z-index: "5"
+      - width: auto
+      - padding: 8px 16px calc(8px + env(safe-area-inset-bottom))
+      - background: "rgba(13,15,16,0.55)"
+      - backdrop-filter: blur(24px) saturate(160%)
+      - -webkit-backdrop-filter: blur(24px) saturate(160%)
+      - border: none
+      - border-top: "1px solid rgba(255,255,255,0.06)"
+      - border-radius: "0"
+      - box-shadow: none
+    grid:
+      - grid-template-areas: '"home garage game"'
+      - grid-template-columns: 1fr 1fr 1fr
+      - justify-items: center
+
+# ─── ROOM IMAGE ─── 2 cols × 1 row, room name bottom-left ─────────────────
+# Set the image with `template: [mobile_room_image, room_images]` and the
+# `img_*` variables (see tiles.yaml), or `variables: { background: <css> }`. A gradient overlay on the image layer fades it into the page;
+# the room label stays fully opaque and readable. Pair with card_mod margin 0 -12px
+# for full-bleed.
+mobile_room_image:
+  show_name: true
+  show_icon: false
+  tap_action:
+    action: none
+  variables:
+    overlap: 40px # how far the photo runs on behind the tiles
+  custom_fields:
+    bg: " "
+  styles:
+    card:
+      - background: transparent
+      - border: none
+      - border-radius: 0
+      - box-shadow: none
+      - height: 100%
+      - position: relative
+      # visible: the photo runs on below the card, behind the first tiles
+      - overflow: visible
+    grid:
+      - grid-template-areas: '"n"'
+      - grid-template-columns: minmax(0, 1fr)
+      - grid-template-rows: 1fr
+      - padding: 14px 16px 22px
+    custom_fields:
+      # The photo extends `overlap` below the card, behind the first tiles.
+      # A gradient on top of it runs from the page background (#0d0f10) at
+      # the bottom up to transparent, so it blends into the page. z-index -1
+      # keeps it under the tiles: the view's grid card must isolate
+      # (isolation: isolate, see the layout-card card_mod in mobile_dashboard.yaml).
+      bg:
+        - position: absolute
+        - top: "0"
+        - left: "0"
+        - right: "0"
+        - bottom: "[[[ return `calc(-1 * ${variables.overlap})` ]]]"
+        - z-index: "-1"
+        - pointer-events: none
+        - background: >
+            [[[
+              return `linear-gradient(to top, #0d0f10 0%, rgba(13,15,16,0.85) 15%, rgba(13,15,16,0) 50%), ${variables.background || '#1e2022'}`;
+            ]]]
+    name:
+      - position: relative
+      - z-index: "1"
+      - align-self: end
+      - justify-self: start
+      - max-width: 100%
+      - overflow: hidden
+      - text-overflow: ellipsis
+      - white-space: nowrap
+      - font-family: "'Poppins', sans-serif"
+      - font-size: 22px
+      - font-weight: 500
+      - letter-spacing: "-0.03em"
+      - line-height: 1.25
+      - color: white
+      - text-shadow: 0 2px 16px rgba(0,0,0,0.9)
+
+# ─── SQUARE TILE ─── icon cell + name/state, same look as the tablet tiles ─
+mobile_tile:
+  show_name: true
+  show_state: true
+  styles:
+    card:
+      - border: none
+      - border-radius: 16px
+      - height: 100%
+      - box-shadow: none
+    grid:
+      - grid-template-areas: '"i n" "i s"'
+      - grid-template-columns: min-content 1fr
+      - grid-template-rows: min-content min-content
+      - gap: 2px 9px
+      - padding: 13px
+      - align-content: start
+      - justify-items: start
+      - align-items: start
+    img_cell:
+      - background: "#141414"
+      - border-radius: 16px
+      - padding: 6px
+      - width: 36px
+      - height: 36px
+      - display: flex
+      - align-items: center
+      - justify-content: center
+    entity_picture:
+      - width: 26px
+      - height: 26px
+      - border-radius: 0
+    icon:
+      - width: 26px
+      - height: 26px
+    name:
+      - color: white
+      - font-family: "'Poppins', sans-serif"
+      - font-size: 18px
+      - font-weight: 500
+      - text-align: left
+      - justify-self: start
+    state:
+      - color: "#5b5b5c"
+      - font-family: "'Poppins', sans-serif"
+      - font-size: 12px
+      - text-align: left
+      - justify-self: start
+      - margin-top: -10px
+
+# ─── SUB-PAGE HEADER ─── back chevron + title, for subviews (car, …) ──────
+# kiosk_mode hides HA's own header (and its back arrow), so sub-pages carry
+# their own. Set `variables: { back: /mobile-dashboard/home }` and `name`.
+mobile_back:
+  show_name: true
+  show_icon: false
+  show_entity_picture: true
+  entity_picture: /local/assets/icons/caret-left-light.svg
+  variables:
+    back: /mobile-dashboard/home
+  tap_action:
+    action: navigate
+    navigation_path: "[[[ return variables.back ]]]"
+  styles:
+    card:
+      - background: transparent
+      - border: none
+      - box-shadow: none
+      - border-radius: 0
+      - height: 100%
+      - padding: 0 4px
+    grid:
+      - grid-template-areas: '"i n"'
+      - grid-template-columns: min-content 1fr
+      - gap: 12px
+      - align-items: center
+      - justify-items: start
+    img_cell:
+      - background: "#1e2022"
+      - border-radius: 14px
+      - width: 36px
+      - height: 36px
+      - display: flex
+      - align-items: center
+      - justify-content: center
+    entity_picture:
+      - width: 20px
+      - height: 20px
+      - border-radius: 0
+      - box-sizing: border-box
+      - padding-left: 20px
+      - background-color: white
+      - -webkit-mask: "url('/local/assets/icons/caret-left-light.svg') center / contain no-repeat"
+      - mask: "url('/local/assets/icons/caret-left-light.svg') center / contain no-repeat"
+    name:
+      - color: white
+      - font-family: "'Poppins', sans-serif"
+      - font-size: 20px
+      - font-weight: 500
+      - letter-spacing: "-0.02em"

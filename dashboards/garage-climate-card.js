@@ -39,15 +39,21 @@ class GarageClimateCard extends HTMLElement {
       <style>
         @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700&display=swap');
 
+        /* Fills its grid cell, so it can span 1 col × 2 rows on the tablet
+           (233×472) as well as on the 2-column mobile grid (~180×370).
+           No width/height on :host: layout-card gives every card a
+           4px 4px 8px margin, and 100% + margin overflows the cell. The grid
+           stretches the host to the cell minus that margin instead. */
         :host {
           display: block;
-          width: 225px;
-          height: 450px;
         }
 
         .card {
-          width: 225px;
-          height: 450px;
+          width: 100%;
+          height: 100%;
+          min-height: 280px;
+          box-sizing: border-box;
+          container-type: inline-size;
           background: #161719;
           border-radius: 20px;
           overflow: hidden;
@@ -77,7 +83,7 @@ class GarageClimateCard extends HTMLElement {
         /* Top section: entity name + current temp */
         .top-section {
           width: 100%;
-          padding: 22px 20px 0;
+          padding: 10px 20px 12px;
           box-sizing: border-box;
           position: relative;
           z-index: 2;
@@ -106,8 +112,11 @@ class GarageClimateCard extends HTMLElement {
         .card-icon {
           width: 24px;
           height: 24px;
-          object-fit: contain;
+          background-color: #ffffff;
+          -webkit-mask: url('/local/assets/icons/wind-light.svg') center / contain no-repeat;
+          mask: url('/local/assets/icons/wind-light.svg') center / contain no-repeat;
         }
+        .card-icon.active { background-color: #0E898C; }
 
         .entity-name {
           font-family: 'Poppins', sans-serif;
@@ -175,8 +184,8 @@ class GarageClimateCard extends HTMLElement {
         /* Current temp shown in slider area — no label */
         .target-display {
           position: absolute;
-          left: 90px;
-          top: 30%;
+          left: 36%;
+          top: 35%;
           text-align: left;
         }
 
@@ -199,8 +208,10 @@ class GarageClimateCard extends HTMLElement {
         .slider-container {
           position: absolute;
           left: 66%;
+          top: 45%;
+          transform: translateY(-50%);
           width: 44px;
-          height: 220px;
+          height: min(220px, 85%);
         }
 
         .slider-track {
@@ -301,8 +312,9 @@ class GarageClimateCard extends HTMLElement {
         }
 
         .btn {
-          width: 56px;
-          height: 56px;
+          flex: 1 1 0;
+          max-width: 56px;
+          aspect-ratio: 1;
           border: none;
           border-radius: 12px;
           background: #121212;
@@ -424,6 +436,14 @@ class GarageClimateCard extends HTMLElement {
           background: rgba(255,255,255,0.08);
           color: rgba(255,255,255,0.6);
         }
+
+        /* Narrow (phone) column: tighter padding so name + buttons fit */
+        @container (max-width: 210px) {
+          .top-section { padding: 16px 14px 0; }
+          .entity-name { font-size: 16px; }
+          .buttons-section { padding: 0 12px 16px; }
+          .btn-row { gap: 6px; }
+        }
       </style>
 
       <div class="card">
@@ -435,10 +455,10 @@ class GarageClimateCard extends HTMLElement {
         <div class="top-section">
           <div class="card-header">
             <div class="icon-cell">
-              <img class="card-icon" id="cardIcon" src="" alt=""/>
+              <div class="card-icon" id="cardIcon"></div>
             </div>
             <div>
-              <div class="entity-name" id="entityName">Heat Pump</div>
+              <div class="entity-name" id="entityName">Heat pump</div>
               <div class="card-state" id="cardState">Off</div>
             </div>
           </div>
@@ -646,8 +666,6 @@ class GarageClimateCard extends HTMLElement {
 
   _updateSliderVisuals(temp) {
     const pct = this._tempToPct(temp);
-    const trackHeight = 220; // matches CSS
-    const thumbPos = (1 - pct) * trackHeight;
 
     const thumb = this.shadowRoot.getElementById('sliderThumb');
     const fill = this.shadowRoot.getElementById('sliderFill');
@@ -698,7 +716,7 @@ class GarageClimateCard extends HTMLElement {
 
     // Card icon
     const cardIcon = this.shadowRoot.getElementById('cardIcon');
-    if (cardIcon) cardIcon.src = `/local/assets/icons/${isOn ? 'heating-on' : 'heating-off'}.png`;
+    if (cardIcon) cardIcon.classList.toggle('active', !!isOn);
 
     // Entity name
     const nameEl = this.shadowRoot.getElementById('entityName');

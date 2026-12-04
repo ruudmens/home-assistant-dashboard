@@ -1,0 +1,533 @@
+title: Mobile
+# Phone dashboard: one view per room (each tablet dashboard = one room).
+# 2-column grid of square tiles; the room image and the media card span both
+# columns (2:1 rectangle). Row height = column width, so every 1×1 tile is
+# square:  (100vw − 2×12px padding − 8px gap) / 2  =  (100vw − 32px) / 2
+# A frosted nav bar is pinned to the bottom; the grid scrolls behind it.
+# No scene buttons and no clock/date here — the phone already shows the time.
+kiosk_mode:
+  hide_header: true
+
+# Card templates (shared with the wall dashboards) live in dashboards/card_templates/.
+# Map your own entities once in dashboards/card_templates/entities.yaml.
+button_card_templates: !include_dir_merge_named card_templates
+
+views:
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # HOME (living room) — mirrors luxury_tablet_dashboard.yaml
+  # ═══════════════════════════════════════════════════════════════════════════
+  - title: Home
+    path: home
+    panel: true
+    background: "#0d0f10"
+    cards:
+      - type: custom:layout-card
+        layout_type: grid
+        layout:
+          grid-template-columns: repeat(2, minmax(0, 1fr))
+          grid-auto-rows: calc((100vw - 32px) / 2)
+          gap: 8px
+          # bottom padding keeps the last row clear of the nav bar
+          padding: 0 12px calc(84px + env(safe-area-inset-bottom))
+          margin: 0
+        card_mod:
+          # isolate: the room image's photo (z-index -1) runs on behind the
+          # tiles but stays above the page background
+          style: |
+            :host {
+              isolation: isolate;
+            }
+            ha-card {
+              background: transparent !important;
+              border: none !important;
+              box-shadow: none !important;
+              border-radius: 0 !important;
+              margin: 0 !important;
+              isolation: isolate;
+            }
+        cards:
+
+          # ─── ROOM IMAGE ─── row 1, cols 1-2 ────────────────────────────────
+          # Same background logic as the tablet (cozy / lights / night / xmas)
+          - type: custom:button-card
+            template: [mobile_room_image, room_images]
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: 1 / 2
+            # full-bleed: cancel the grid's 12px side padding (the image fade
+            # lives in the template, so the label isn't masked)
+            card_mod: &room_image_mod
+              style: |
+                :host {
+                  display: block;
+                  margin: 0 -12px !important;
+                }
+            name: Living room
+            variables:
+              position: center 70%
+              light: light.living_room
+              cozy: input_boolean.scene_cozy
+              img_day: livingroom-2.png
+              img_lights_on: livingroom-2-on.jpg
+              img_night: livingroom-2-night-off.jpg
+              img_cozy: livingroom-2-cozy.png
+              xmas_day: livingroom_chrismass_lights off.png
+              xmas_lights_on: livingroom_chrismass_lights on.png
+              xmas_night: livingroom_christmas_night_off.png
+
+          # ─── ELECTRA (ENERGY PRICE) ─── row 2, col 1 ───────────────────────
+          - type: custom:stack-in-card
+            mode: vertical
+            card_mod:
+              style: |
+                ha-card {
+                  background: #1e2022 !important;
+                  border: none !important;
+                  border-radius: 16px !important;
+                  box-shadow: none !important;
+                  height: 100%;
+                  overflow: hidden;
+                }
+            cards:
+              - type: custom:button-card
+                name: Electra
+                entity: sensor.electricity_prices
+                show_name: true
+                show_icon: false
+                show_entity_picture: true
+                entity_picture: /local/assets/icons/lightning-light.svg
+                show_state: true
+                state_display: "Today's price"
+                tap_action:
+                  action: none
+                styles:
+                  card:
+                    - background: transparent
+                    - border: none
+                    - box-shadow: none
+                    - padding: 12px 13px 6px
+                    - height: auto
+                    - --keep-background: "'true'"
+                  grid:
+                    - grid-template-areas: '"i n" "i s"'
+                    - grid-template-columns: min-content 1fr
+                    - grid-template-rows: min-content min-content
+                    - gap: 2px 9px
+                    - justify-content: center
+                    - justify-items: start
+                    - align-items: center
+                  img_cell:
+                    - background: "#141414"
+                    - border-radius: 16px
+                    - padding: 6px
+                    - width: 36px
+                    - height: 36px
+                    - display: flex
+                    - align-items: center
+                    - justify-content: center
+                  entity_picture:
+                    - width: 26px
+                    - height: 26px
+                    - border-radius: 0
+                    - box-sizing: border-box
+                    - padding-left: 26px
+                    - background-color: "#ffffff"
+                    - -webkit-mask: "url('/local/assets/icons/lightning-light.svg') center / contain no-repeat"
+                    - mask: "url('/local/assets/icons/lightning-light.svg') center / contain no-repeat"
+                  name:
+                    - color: white
+                    - font-family: "'Poppins', sans-serif"
+                    - font-size: 18px
+                    - font-weight: 500
+                    - text-align: left
+                    - justify-self: start
+                  state:
+                    - color: "#5b5b5c"
+                    - font-family: "'Poppins', sans-serif"
+                    - font-size: 12px
+                    - text-align: left
+                    - justify-self: start
+                    - margin-top: -10px
+              - type: custom:price-timeline-card
+                price: sensor.electricity_prices
+                view: timeline
+                currency:
+                  name: öre
+                  symbol: öre
+                theme: dark
+                card_mod:
+                  style: |
+                    ha-card {
+                      background: transparent !important;
+                      border: none !important;
+                      box-shadow: none !important;
+                      border-radius: 0 !important;
+                    }
+                    .header {
+                      align-items: flex-end !important;
+                    }
+                    .time,
+                    .label {
+                      display: none !important;
+                    }
+                    .price .value {
+                      font-size: 28px !important;
+                      font-family: 'Poppins', sans-serif !important;
+                      font-weight: 500 !important;
+                      letter-spacing: -0.07em !important;
+                    }
+
+          # ─── WEATHER ─── row 2, col 2 ─────────────────────────────────────
+          # Data from packages/weather_card.yaml (one light sensor, no charts)
+          - type: custom:button-card
+            template: weather_tile
+
+          # ─── BOSE (music) ─── row 3, col 1 ────────────────────────────────
+          - type: custom:button-card
+            template: media_tile
+            entity: media_player.living_room_media_player
+            name: Speaker
+            variables:
+              area: Living Room
+              preset_name: Radio
+              preset_button: button.living_room_radio_preset
+              ignore_source: TV
+
+          # ─── ROBOT VACUUM (Vacuum) ─── row 3, col 2 ───────────────────────
+          - type: custom:button-card
+            template: vacuum_tile
+            entity: vacuum.robot_vacuum
+            name: Vacuum
+            variables:
+              battery: sensor.robot_vacuum_battery
+
+          # ─── ALL LIGHTS TOGGLE ─── row 4, col 1 ────────────────────────────
+          - type: custom:button-card
+            template: light_tile
+            entity: light.living_room
+            name: All Lights
+            variables:
+              area: Indoor
+              scene_on: scene.lights_on
+              scene_off: scene.sleep_mode
+
+          # ─── CAR ─── row 4, col 2 · tap opens the car page ─────────────────
+          - type: custom:button-card
+            template: car_summary_tile
+            tap_action:
+              action: navigate
+              navigation_path: /mobile-dashboard/car
+
+          # ─── VENTILATION (compact) ─── row 5, cols 1-2 ─────────────────────
+          # Outside / Room / CO₂ / Mode + Away. Tap opens the full card
+          # (subview below). Entities mapped in card_templates/entities.yaml.
+          - type: custom:button-card
+            template: ventilation_compact
+            view_layout:
+              grid-column: 1 / 3
+
+          # ─── NAV BAR ─── fixed to the viewport, takes no grid space ─────────
+          - type: custom:button-card
+            template: mobile_nav_bar
+            view_layout:
+              grid-row: 1 / 2
+              grid-column: 1 / 2
+              place-self: start
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # GARAGE — mirrors tablet_garage.yaml
+  # ═══════════════════════════════════════════════════════════════════════════
+  - title: Garage
+    path: garage
+    panel: true
+    background: "#0d0f10"
+    cards:
+      - type: custom:layout-card
+        layout_type: grid
+        layout:
+          grid-template-columns: repeat(2, minmax(0, 1fr))
+          grid-auto-rows: calc((100vw - 32px) / 2)
+          gap: 8px
+          padding: 0 12px calc(84px + env(safe-area-inset-bottom))
+          margin: 0
+        card_mod:
+          # isolate: the room image's photo (z-index -1) runs on behind the
+          # tiles but stays above the page background
+          style: |
+            :host {
+              isolation: isolate;
+            }
+            ha-card {
+              background: transparent !important;
+              border: none !important;
+              box-shadow: none !important;
+              border-radius: 0 !important;
+              margin: 0 !important;
+              isolation: isolate;
+            }
+        cards:
+
+          # ─── ROOM IMAGE ─── row 1, cols 1-2 ────────────────────────────────
+          - type: custom:button-card
+            template: [mobile_room_image, room_images]
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: 1 / 2
+            card_mod: *room_image_mod
+            name: Garage
+            variables:
+              img_day: garage-light-on.png
+
+          # ─── HEAT PUMP ─── rows 2-3, col 1 (1 col × 2 rows) ────────────────
+          - type: custom:garage-climate-card
+            view_layout:
+              grid-column: 1 / 2
+              grid-row: 2 / 4
+            entity: climate.garage_heat_pump
+            name: Heat pump
+
+          # ─── GARAGE SPOTS · row 2, col 2 ───────────────────────────────────────────────
+          - type: custom:button-card
+            template: light_tile
+            entity: light.carport_light_0
+            name: Garage Spots
+            variables:
+              area: Garage
+              image_on: outdoor-spot-on.jpg
+              image_off: outdoor-spot-off.jpg
+              accent: "#0E898C"
+
+          # ─── CARPORT · row 3, col 2 ───────────────────────────────────────────────
+          - type: custom:button-card
+            template: light_tile
+            entity: light.carport_light_1
+            name: Carport
+            variables:
+              area: Carport
+              image_on: carport-lights-on.jpg
+              image_off: carport-lights-off.jpg
+              accent: "#0E898C"
+
+          # ─── GARAGE FROST (compact) ─── row 4, cols 1-2 ───────────────────
+          # Next heating window (or status) + Inside / Outside / Minimum.
+          # Tap opens the full card with the price chart (subview below).
+          - type: custom:button-card
+            template: frost_compact
+            view_layout:
+              grid-column: 1 / 3
+
+          # ─── NAV BAR ─── fixed to the viewport, takes no grid space ─────────
+          - type: custom:button-card
+            template: mobile_nav_bar
+            view_layout:
+              grid-row: 1 / 2
+              grid-column: 1 / 2
+              place-self: start
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # GAME ROOM — mirrors tablet_game_room.yaml
+  # ═══════════════════════════════════════════════════════════════════════════
+  - title: Game Room
+    path: game-room
+    panel: true
+    background: "#0d0f10"
+    cards:
+      - type: custom:layout-card
+        layout_type: grid
+        layout:
+          grid-template-columns: repeat(2, minmax(0, 1fr))
+          grid-auto-rows: calc((100vw - 32px) / 2)
+          gap: 8px
+          padding: 0 12px calc(84px + env(safe-area-inset-bottom))
+          margin: 0
+        card_mod:
+          # isolate: the room image's photo (z-index -1) runs on behind the
+          # tiles but stays above the page background
+          style: |
+            :host {
+              isolation: isolate;
+            }
+            ha-card {
+              background: transparent !important;
+              border: none !important;
+              box-shadow: none !important;
+              border-radius: 0 !important;
+              margin: 0 !important;
+              isolation: isolate;
+            }
+        cards:
+
+          # ─── ROOM IMAGE ─── row 1, cols 1-2 ────────────────────────────────
+          # Background follows lights (light.game_room) × TV power
+          - type: custom:button-card
+            template: [mobile_room_image, room_images]
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: 1 / 2
+            card_mod: *room_image_mod
+            name: Game room
+            variables:
+              light: light.game_room
+              tv: media_player.game_room_tv
+              img_pattern: gaming_lounge_lights_{light}_tv_{tv}.png
+
+          # ─── LIGHTS ─── row 2, col 1 ───────────────────────────────────────
+          # Dimmer: tap the header to toggle, hold for more-info, drag to dim
+          - type: custom:light-dimmer-card
+            entity: light.game_room
+            name: Lights
+            area: Game room
+
+          # ─── TV ─── row 2, col 2 ───────────────────────────────────────────
+          # Shared template (card_templates/tv.yaml): tap toggles, hold = more-info
+          - type: custom:button-card
+            template: tv_tile
+
+          # ─── NAV BAR ─── fixed to the viewport, takes no grid space ─────────
+          - type: custom:button-card
+            template: mobile_nav_bar
+            view_layout:
+              grid-row: 1 / 2
+              grid-column: 1 / 2
+              place-self: start
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # SUB-PAGES — opened by tapping a card; not in the nav bar
+  # Same 2-column square grid, plus a 52px header row with a back button.
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  # ─── CAR ─── hero (half the screen), then the cards ──────────────────────
+  # Battery | Fuel, Charging, Lock | Pre-heat, Status
+  - title: Car
+    path: car
+    subview: true
+    panel: true
+    background: "#0d0f10"
+    cards:
+      - type: custom:layout-card
+        layout_type: grid
+        layout:
+          grid-template-columns: repeat(2, minmax(0, 1fr))
+          # back row, then the hero fills the screen above two rows
+          # (lock/pre-heat + charging) and the nav bar
+          grid-template-rows: 44px max(300px, calc(100svh - 386px - env(safe-area-inset-bottom))) 76px 150px
+          gap: 8px
+          padding: 8px 12px calc(84px + env(safe-area-inset-bottom))
+          margin: 0
+        card_mod: &subpage_mod
+          style: |
+            ha-card {
+              background: transparent !important;
+              border: none !important;
+              box-shadow: none !important;
+              border-radius: 0 !important;
+              margin: 0 !important;
+            }
+        cards:
+          - type: custom:button-card
+            template: mobile_back
+            name: Car
+            variables:
+              back: /mobile-dashboard/home
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: 1 / 2
+
+          - type: custom:button-card
+            template: car_hero
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: 2 / 3
+
+          - type: custom:button-card
+            template: car_lock_button
+
+          - type: custom:button-card
+            template: car_preheat_button
+
+          - type: custom:button-card
+            template: car_charge_card
+            view_layout:
+              grid-column: 1 / 3
+
+          - type: custom:button-card
+            template: mobile_nav_bar
+            view_layout:
+              grid-row: 1 / 2
+              grid-column: 1 / 2
+              place-self: start
+
+  # ─── VENTILATION ─── the full card (all options) ──────────────────────────
+  - title: Ventilation
+    path: ventilation
+    subview: true
+    panel: true
+    background: "#0d0f10"
+    cards:
+      - type: custom:layout-card
+        layout_type: grid
+        layout: &subpage_grid
+          grid-template-columns: repeat(2, minmax(0, 1fr))
+          grid-template-rows: 52px
+          grid-auto-rows: calc((100vw - 32px) / 2)
+          gap: 8px
+          padding: 8px 12px calc(84px + env(safe-area-inset-bottom))
+          margin: 0
+        card_mod: *subpage_mod
+        cards:
+          - type: custom:button-card
+            template: mobile_back
+            name: Ventilation
+            variables:
+              back: /mobile-dashboard/home
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: 1 / 2
+
+          - type: custom:button-card
+            template: ventilation_full
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: span 2
+
+          - type: custom:button-card
+            template: mobile_nav_bar
+            view_layout:
+              grid-row: 1 / 2
+              grid-column: 1 / 2
+              place-self: start
+
+  # ─── GARAGE FROST ─── the full card with the price chart ──────────────────
+  - title: Garage frost
+    path: garage-frost
+    subview: true
+    panel: true
+    background: "#0d0f10"
+    cards:
+      - type: custom:layout-card
+        layout_type: grid
+        layout: *subpage_grid
+        card_mod: *subpage_mod
+        cards:
+          - type: custom:button-card
+            template: mobile_back
+            name: Garage frost
+            variables:
+              back: /mobile-dashboard/garage
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: 1 / 2
+
+          - type: custom:button-card
+            template: frost_full
+            view_layout:
+              grid-column: 1 / 3
+              grid-row: span 2
+
+          - type: custom:button-card
+            template: mobile_nav_bar
+            view_layout:
+              grid-row: 1 / 2
+              grid-column: 1 / 2
+              place-self: start

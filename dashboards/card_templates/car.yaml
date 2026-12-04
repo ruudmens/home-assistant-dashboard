@@ -1,0 +1,473 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# CAR PAGE (mobile) — hero, lock + pre-heat buttons, charging
+# Entities from house_entities (car_*). Unmapped fields and tiles hide.
+#
+# Layout on the page:
+#   Hero (2 wide): range stats over a large side view of the car
+#   Lock | Pre-heat
+#   Charging (2 wide)
+# Icons: Phosphor "light" set, like the rest of the dashboard.
+# ═══════════════════════════════════════════════════════════════════════════
+
+# ─── shared tile base: header (icon + title + grey state) and a body ──────
+# Fill `variables`: icon, title, line, color (icon colour); body goes in
+# custom_fields.body.
+car_tile:
+  template: house_entities
+  show_name: false
+  show_icon: false
+  show_state: false
+  tap_action:
+    action: none
+  variables:
+    icon: car-simple-light
+    title: ""
+    line: ""
+    color: "#ffffff"
+  custom_fields:
+    header: |
+      [[[
+        const v = variables;
+        return `
+          <div style="display:flex;align-items:center;gap:9px">
+            <div style="background:#141414;border-radius:16px;padding:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <div style="background:${v.color};-webkit-mask:url(/local/assets/icons/${v.icon}.svg) center / contain no-repeat;mask:url(/local/assets/icons/${v.icon}.svg) center / contain no-repeat;width:26px;height:26px"></div>
+            </div>
+            <div style="text-align:left;line-height:1.3;min-width:0">
+              <div style="color:white;font-size:18px;font-weight:500;white-space:nowrap">${v.title}</div>
+              <div style="color:#8a8a8c;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${v.line}</div>
+            </div>
+          </div>`;
+      ]]]
+  styles:
+    card:
+      - background: "#1e2022"
+      - border: none
+      - border-radius: 16px
+      - box-shadow: none
+      - height: 100%
+      - padding: 13px
+      - position: relative
+      - overflow: hidden
+      - container-type: size
+      - font-family: "'Poppins', sans-serif"
+    grid:
+      - grid-template-areas: '"header" "body"'
+      - grid-template-columns: minmax(0, 1fr)
+      - grid-template-rows: min-content 1fr
+      - height: 100%
+    custom_fields:
+      header:
+        - justify-self: start
+        - min-width: "0"
+        - max-width: 100%
+        - position: relative
+        - z-index: "2"
+      body:
+        - align-self: end
+        - width: 100%
+        - position: relative
+        - z-index: "2"
+
+# ─── HERO ─── 2 cols: the car from the left edge, rear cut off on the right ─
+# Top left: total range like the home car tile, with electric and fuel range.
+# Bottom left: location · lock · charging · open doors. Plugged in: a cyan
+# floor glow under the car, pulsing green while charging.
+car_hero:
+  template: car_tile
+  custom_fields:
+    header: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined;
+        const num = id => { const n = parseFloat(s(id)?.state); return isNaN(n) ? null : n; };
+        const el = num(V.car_range_electric), fu = num(V.car_range_fuel), b = num(V.car_battery);
+        const l = num(V.car_fuel_amount);
+        const total = (el || 0) + (fu || 0);
+        const mask = icon => `-webkit-mask:url(/local/assets/icons/${icon}.svg) center / contain no-repeat;mask:url(/local/assets/icons/${icon}.svg) center / contain no-repeat`;
+        const row = (icon, val, label) => `
+          <div style="display:flex;align-items:center;gap:5px;margin-top:4px;white-space:nowrap">
+            <div style="background:#ffffff;${mask(icon)};width:14px;height:14px;flex-shrink:0"></div>
+            <span style="font-size:14px;font-weight:600;color:white">${val}</span>
+            <span style="font-size:12px;font-weight:300;color:rgba(255,255,255,0.55)">${label}</span>
+          </div>`;
+        return `
+          <div style="text-shadow:0 2px 12px rgba(0,0,0,0.7)">
+            <div style="display:flex;align-items:center;gap:10px">
+              <div style="background:#141414;border-radius:16px;padding:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+                <div style="background:#ffffff;${mask('car-simple-light')};width:26px;height:26px"></div>
+              </div>
+              <div style="color:white;font-size:34px;font-weight:500;letter-spacing:-0.06em;line-height:1">${Math.round(total)}<span style="font-size:18px;font-weight:300;margin-left:4px;letter-spacing:0">km</span></div>
+            </div>
+            <div style="margin:6px 0 0 2px">
+              ${el === null ? '' : row('lightning-light', `${Math.round(el)} km`, b === null ? 'Electric' : `Electric · ${Math.round(b)} %`)}
+              ${fu === null ? '' : row('gas-pump-light', `${Math.round(fu)} km`, l === null ? 'Fuel' : `Fuel · ${Math.round(l)} L`)}
+            </div>
+          </div>`;
+      ]]]
+    body: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined;
+        const conn = (s(V.car_connection)?.state || '').toLowerCase();
+        const chg = (s(V.car_charging)?.state || '').toLowerCase();
+        const plugged = conn.includes('connect') && !conn.includes('disconnect');
+        const charging = plugged && chg === 'charging';
+        const parts = [];
+        const loc = s(V.car_location)?.state;
+        if (loc) parts.push(loc === 'home' ? 'Home' : loc === 'not_home' ? 'Away' : loc);
+        if (s(V.car_lock)) parts.push(s(V.car_lock).state === 'locked' ? 'Locked' : 'Unlocked');
+        if (plugged) parts.push(charging ? 'Charging' : chg === 'scheduled' ? 'Charge scheduled' : chg === 'done' ? 'Charged' : 'Plugged in');
+        const list = Array.isArray(V.car_openings) ? V.car_openings : [];
+        const open = list.filter(id => states[id]?.state === 'on')
+          .map(id => (states[id].attributes.friendly_name || id).replace(/^.*?(Car|Volvo)\s*/i, '').toLowerCase());
+        if (open.length) parts.push(`<span style="color:#eac578">Open: ${open.join(', ')}</span>`);
+        return `<div style="color:rgba(255,255,255,0.6);font-size:13px;text-align:left;text-shadow:0 2px 12px rgba(0,0,0,0.9)">${parts.join(' · ')}</div>`;
+      ]]]
+    stage: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined;
+        const conn = (s(V.car_connection)?.state || '').toLowerCase();
+        const chg = (s(V.car_charging)?.state || '').toLowerCase();
+        const plugged = conn.includes('connect') && !conn.includes('disconnect');
+        const charging = plugged && chg === 'charging';
+        const imgs = s(V.car_images)?.attributes || {};
+        const img = imgs[V.car_image_hero] || V.car_image_fallback;
+        // The image is ~1.6x the card width: the car starts at the left edge
+        // and runs off the right side, so about two thirds of it shows.
+        const glow = plugged
+          ? `<div style="position:absolute;left:4cqw;width:110cqw;bottom:12cqh;height:16cqh;border-radius:50%;
+               background:radial-gradient(ellipse at 40% 50%, ${charging ? 'rgba(40,220,90,0.55)' : 'rgba(56,242,233,0.35)'} 0%, transparent 70%);
+               filter:blur(10px);${charging ? 'animation:carGlow 3s ease-in-out infinite;' : ''}"></div>` : '';
+        return `
+          <style>@keyframes carGlow{0%,100%{opacity:.45}50%{opacity:1}}</style>
+          <div style="position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 45% 62%, #272b2f 0%, #17191c 60%, #121416 100%)"></div>
+          ${glow}
+          <img src="${img}" alt="" style="position:absolute;left:-2cqw;bottom:10cqh;width:min(160cqw, 190cqh);height:auto;filter:drop-shadow(0 18px 24px rgba(0,0,0,0.6))">`;
+      ]]]
+  hold_action:
+    action: more-info
+    entity: "[[[ return variables.car_lock ]]]"
+  styles:
+    card:
+      - background: "#121416"
+      - padding: 16px
+    custom_fields:
+      stage:
+        - position: absolute
+        - inset: "0"
+        - z-index: "0"
+        - pointer-events: none
+
+# ─── BUTTONS ─── compact tiles under the hero ─────────────────────────────
+car_button:
+  template: car_tile
+  styles:
+    grid:
+      - grid-template-areas: '"header"'
+      - grid-template-rows: 1fr
+    custom_fields:
+      header:
+        - align-self: center
+
+# Lock: tap asks first, hold opens the lock entity.
+car_lock_button:
+  template: car_button
+  entity: "[[[ return variables.car_lock || undefined ]]]"
+  variables:
+    icon: "[[[ return entity?.state === 'locked' ? 'lock-simple-light' : 'lock-simple-open-light' ]]]"
+    title: "[[[ return entity?.state === 'locked' ? 'Locked' : 'Unlocked' ]]]"
+    line: "[[[ return entity?.state === 'locked' ? 'Tap to unlock' : 'Tap to lock' ]]]"
+    color: "[[[ return entity?.state === 'locked' ? '#ffffff' : '#eac578' ]]]"
+  tap_action:
+    action: perform-action
+    perform_action: "[[[ return entity?.state === 'locked' ? 'lock.unlock' : 'lock.lock' ]]]"
+    target:
+      entity_id: "[[[ return variables.car_lock ]]]"
+    confirmation:
+      text: "[[[ return entity?.state === 'locked' ? 'Unlock the car?' : 'Lock the car?' ]]]"
+  hold_action:
+    action: more-info
+  styles:
+    card:
+      - display: "[[[ return entity ? 'block' : 'none' ]]]"
+
+# Pre-heat: tap presses car_climate_start (asks first), hold presses car_climate_stop.
+car_preheat_button:
+  template: car_button
+  variables:
+    icon: thermometer-hot-light
+    title: Pre-heat
+    line: Tap to start · hold to stop
+    color: "#ffbf7b"
+  tap_action:
+    action: perform-action
+    perform_action: button.press
+    target:
+      entity_id: "[[[ return variables.car_climate_start ]]]"
+    confirmation:
+      text: Start pre-heating the car?
+  hold_action: |
+    [[[
+      const id = variables.car_climate_stop;
+      return id && states[id]
+        ? { action: 'perform-action', perform_action: 'button.press', target: { entity_id: id }, confirmation: { text: 'Stop climatisation?' } }
+        : { action: 'more-info', entity: variables.car_climate_start };
+    ]]]
+  styles:
+    card:
+      - display: "[[[ const id = variables.car_climate_start; return id && states[id] ? 'block' : 'none' ]]]"
+
+# ─── CHARGING ─── 2×1: state + schedule, battery → target bar, stats ──────
+car_charge_card:
+  template: car_tile
+  variables:
+    icon: plug-charging-light
+    title: Charging
+    line: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined;
+        const conn = (s(V.car_connection)?.state || '').toLowerCase();
+        const chg = (s(V.car_charging)?.state || '').toLowerCase();
+        const plugged = conn.includes('connect') && !conn.includes('disconnect');
+        const hm = d => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const left = parseFloat(s(V.car_charge_time)?.state);
+        const rb = s(V.car_charge_ready_by)?.state;
+        if (!plugged) return 'Not plugged in';
+        if (chg === 'charging') return left > 0 ? `Charging · ready ~${hm(Date.now() + left * 60000)}` : 'Charging';
+        if (chg === 'scheduled') return rb && !['unknown', 'unavailable'].includes(rb) ? `Scheduled · ready by ${isNaN(Date.parse(rb)) ? rb : hm(rb)}` : 'Scheduled · waits for the car\'s timer';
+        if (chg === 'done') return 'Charged';
+        if (chg === 'error') return 'Charging error';
+        return 'Plugged in';
+      ]]]
+    color: |
+      [[[
+        const chg = states[variables.car_charging]?.state;
+        const conn = (states[variables.car_connection]?.state || '').toLowerCase();
+        if (chg === 'charging') return '#28dc5a';
+        if (chg === 'error') return '#f2594a';
+        return conn.includes('connect') && !conn.includes('disconnect') ? '#38f2e9' : '#ffffff';
+      ]]]
+  custom_fields:
+    body: |
+      [[[
+        const V = variables, s = id => id ? states[id] : undefined;
+        const num = id => { const n = parseFloat(s(id)?.state); return isNaN(n) ? null : n; };
+        const b = num(V.car_battery), t = num(V.car_charge_target), p = num(V.car_charging_power), left = num(V.car_charge_time);
+        const type = s(V.car_charging_type)?.state;
+        const charging = s(V.car_charging)?.state === 'charging';
+        const item = (val, label) => `<div style="min-width:0;text-align:left"><div style="color:white;font-size:16px;font-weight:500;white-space:nowrap">${val}</div><div style="color:#5b5b5c;font-size:10px">${label}</div></div>`;
+        const dur = m => m >= 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : `${Math.round(m)} min`;
+        const items = [];
+        if (b !== null) items.push(item(`${Math.round(b)} %`, 'Now'));
+        if (t !== null) items.push(item(`${Math.round(t)} %`, 'Target'));
+        if (p !== null) items.push(item(p >= 1000 ? `${(p / 1000).toFixed(1)} kW` : `${Math.round(p)} W`, type && type !== 'none' ? `Power · ${type.toUpperCase()}` : 'Power'));
+        if (left !== null) items.push(item(left > 0 ? dur(left) : '–', 'Time left'));
+        const bar = b === null ? '' : `
+          <div style="position:relative;height:6px;border-radius:3px;background:#4d5053;margin-bottom:12px">
+            ${t !== null ? `<div style="position:absolute;left:0;top:0;bottom:0;width:${t}%;border-radius:3px;background:rgba(56,242,233,0.18)"></div>` : ''}
+            <div style="position:relative;width:${Math.min(100, b)}%;height:100%;border-radius:3px;background:${charging ? '#28dc5a' : '#38f2e9'}"></div>
+          </div>`;
+        return `${bar}<div style="display:grid;grid-template-columns:repeat(${items.length || 1},minmax(0,1fr));gap:8px">${items.join('')}</div>`;
+      ]]]
+  styles:
+    card:
+      - display: "[[[ return variables.car_connection && states[variables.car_connection] ? 'block' : 'none' ]]]"
+
+# ─── CAR SUMMARY TILE ─── 1×1: range, fuel, charging pulse, car photo ─────
+# Square tile for the wall or the phone. Entities come from house_entities
+# (car_battery, car_range_electric, car_range_fuel, car_fuel_amount,
+# car_fuel_capacity, car_connection, car_charging, car_location, car_lock,
+# car_images, car_image_hero, car_image_fallback). A pure EV leaves the fuel
+# ones empty. Plugged in: shows the rear view with the cable and, while
+# charging, a green pulse.
+car_summary_tile:
+  template: house_entities
+  show_name: false
+  show_icon: false
+  show_state: false
+  tap_action:
+    action: none
+  custom_fields:
+    car_image: ""
+    charging: |
+      [[[
+        const connStatus  = (states[variables.car_connection]?.state || '').toLowerCase();
+        const chargeState = (states[variables.car_charging]?.state || '').toLowerCase();
+        const isConnected = connStatus.includes('connect') && !connStatus.includes('disconnect');
+        const isCharging  = chargeState.includes('charg') && !chargeState.includes('not');
+
+        if (!isConnected || !isCharging) return '';
+
+        const pulse = (delay) => `
+          <span style="position:absolute;left:-25px;top:-15px;width:40px;height:40px;border-radius:50%;
+            background:radial-gradient(circle, rgba(40,220,90,1) 0%, rgba(40,220,90,1) 58%, rgba(40,220,90,1) 72%);
+            animation:chargingPulse 6s ease-out infinite;animation-delay:${delay};"></span>
+        `;
+
+        return `
+          <style>
+            @keyframes chargingPulse {
+              0%   { transform: scale(0.1); opacity: 1; }
+              50%  { opacity: 0.6; }
+              100% { transform: scale(1.5); opacity: 0; }
+            }
+          </style>
+          <div style="position:absolute;left:60%;top:50%;width:0;height:0;">
+            ${pulse('0s')}
+            ${pulse('2s')}
+            ${pulse('4s')}
+          </div>
+        `;
+      ]]]
+    cable: |
+      [[[
+        const connStatus  = (states[variables.car_connection]?.state || '').toLowerCase();
+        const isConnected = connStatus.includes('connect') && !connStatus.includes('disconnect');
+        if (!isConnected) return '';
+        return `<img src="/local/assets/car-charge-cable.png" style="position:absolute;left:0;bottom:20px;width:60%;height:auto;object-fit:contain;pointer-events:none;" />`;
+      ]]]
+    header: |
+      [[[
+        const batteryRange = parseFloat(states[variables.car_range_electric]?.state) || 0;
+        const tankRange    = parseFloat(states[variables.car_range_fuel]?.state)    || 0;
+        const totalRange   = Math.round(batteryRange + tankRange);
+        const battery      = Math.round(parseFloat(states[variables.car_battery]?.state) || 0);
+        const electricRange = Math.round(batteryRange);
+        const tankKm       = Math.round(tankRange);
+        const fuelL        = parseFloat(states[variables.car_fuel_amount]?.state) || 0;
+        const fuelPct      = Math.round((fuelL / (parseFloat(variables.car_fuel_capacity) || 50)) * 100);
+
+        const connStatus  = (states[variables.car_connection]?.state || '').toLowerCase();
+        const chargeState = (states[variables.car_charging]?.state || '').toLowerCase();
+        const isPluggedIn = connStatus.includes('connect') && !connStatus.includes('disconnect');
+        const isCharging  = chargeState.includes('charg') && !chargeState.includes('not');
+
+        const mainValue = isCharging ? totalRange : (isPluggedIn ? battery : totalRange);
+        const mainUnit  = isCharging ? 'km' : (isPluggedIn ? '%' : 'km');
+
+        const subIcon  = isCharging ? 'gas-pump-light' : 'lightning-light';
+        const subValue = isCharging ? `${fuelPct}%` : `${electricRange}km`;
+        const subLabel = isCharging ? 'Fuel' : 'Electric';
+
+        return `
+          <div style="display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:0px;font-family:'Poppins',sans-serif;width:max-content;">
+            <div style="display:flex;align-items:start;justify-content:flex-start;gap:9px;width:max-content;">
+              <div style="background:#141414;border-radius:16px;padding:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <div style="background:#ffffff;-webkit-mask:url(/local/assets/icons/car-simple-light.svg) center / contain no-repeat;mask:url(/local/assets/icons/car-simple-light.svg) center / contain no-repeat;width:24px;height:24px;flex-shrink:0;"></div>
+              </div>
+              <span style="font-size:34px;font-weight:500;letter-spacing:-0.07em;margin-top:3px;color:white;line-height:1;text-align:left;text-shadow:0 2px 12px rgba(0,0,0,0.7);white-space:nowrap;">
+                ${mainValue} <span style="font-weight:300;margin-left:-8px;">${mainUnit}</span>
+              </span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:flex-start;gap:4px;margin-top:3px;width:max-content;">
+              <div style="background:#ffffff;-webkit-mask:url(/local/assets/icons/${subIcon}.svg) center / contain no-repeat;mask:url(/local/assets/icons/${subIcon}.svg) center / contain no-repeat;width:13px;height:13px;flex-shrink:0;"></div>
+              <span style="font-size:13px;font-weight:600;color:white;white-space:nowrap;">${subValue}</span>
+              <span style="font-size:11px;font-weight:300;color:rgba(255,255,255,0.5);white-space:nowrap;">${subLabel}</span>
+            </div>
+            ${!isCharging ? `
+            <div style="font-size:11px;font-weight:300;color:rgba(255,255,255,0.5);margin-top:1px;white-space:nowrap;width:max-content;">
+              ${tankKm} km fuel
+            </div>
+            ` : ''}
+          </div>
+        `;
+      ]]]
+    info: |
+      [[[
+        const isHome        = states[variables.car_location]?.state === 'home';
+        const isLocked      = states[variables.car_lock]?.state === 'locked';
+        const connStatus    = (states[variables.car_connection]?.state || '').toLowerCase();
+        const chargeState   = (states[variables.car_charging]?.state || '').toLowerCase();
+        const isConnected   = connStatus.includes('connect') && !connStatus.includes('disconnect');
+        const isCharging    = chargeState.includes('charg') && !chargeState.includes('not');
+        const batteryPct    = parseFloat(states[variables.car_battery]?.state) || 0;
+        const isFullyCharged = batteryPct >= 100;
+
+        let status = '';
+        if (isHome && !isLocked) status = 'Unlocked';
+        else if (isConnected && !isCharging) status = (isFullyCharged && isLocked) ? 'Locked' : 'Scheduled';
+        else if (isCharging) status = 'Charging';
+
+        if (!status) return '';
+
+        return `<span style="font-family:'Poppins',sans-serif;font-size:16px;font-weight:500;color:#aaa;line-height:1.2;text-shadow:0 2px 12px rgba(0,0,0,0.7);">${status}</span>`;
+      ]]]
+  styles:
+    card:
+      - background: "#1e2022"
+      - border: none
+      - border-radius: 16px
+      - height: 100%
+      - box-shadow: none
+      - position: relative
+      - overflow: hidden
+    custom_fields:
+      charging:
+        - position: absolute
+        - top: "0"
+        - bottom: "0"
+        - right: "0"
+        - left: "0"
+        - z-index: "0"
+        - pointer-events: none
+      car_image:
+        - position: absolute
+        - top: "0"
+        - bottom: "0"
+        - right: "0"
+        - left: "0"
+        - z-index: "1"
+        - margin-left: >
+            [[[
+              const connStatus  = (states[variables.car_connection]?.state || '').toLowerCase();
+              const isPluggedIn = connStatus.includes('connect') && !connStatus.includes('disconnect');
+              return isPluggedIn ? '-40px' : '-18px';
+            ]]]
+        - margin-top: >
+            [[[
+              const connStatus  = (states[variables.car_connection]?.state || '').toLowerCase();
+              const isPluggedIn = connStatus.includes('connect') && !connStatus.includes('disconnect');
+              return isPluggedIn ? '-10px' : '0px';
+            ]]]
+        - margin-bottom: >
+            [[[
+              const connStatus  = (states[variables.car_connection]?.state || '').toLowerCase();
+              const isPluggedIn = connStatus.includes('connect') && !connStatus.includes('disconnect');
+              return isPluggedIn ? '-30px' : '-20px';
+            ]]]
+        - background: >
+            [[[
+              const connStatus  = (states[variables.car_connection]?.state || '').toLowerCase();
+              const isPluggedIn = connStatus.includes('connect') && !connStatus.includes('disconnect');
+
+              const url = isPluggedIn
+                ? (variables.car_image_plugged || states[variables.car_images]?.attributes?.exterior_back)
+                : states[variables.car_images]?.attributes?.[variables.car_image_hero || 'exterior_side_left'];
+
+              const bg = url ? `url('${url}')` : `url('${variables.car_image_fallback || '/local/assets/car.png'}')`;
+              const size = isPluggedIn ? '200% 100%' : '182% 100%';
+              return `${bg} left center / ${size} no-repeat`;
+            ]]]
+      cable:
+        - position: absolute
+        - top: "0"
+        - bottom: "0"
+        - right: "0"
+        - left: "0"
+        - z-index: "2"
+        - pointer-events: none
+      header:
+        - position: absolute
+        - left: 13px
+        - top: 13px
+        - width: auto
+        - display: block
+        - justify-content: flex-start
+        - z-index: "3"
+      info:
+        - position: absolute
+        - left: 13px
+        - bottom: 13px
+        - width: auto
+        - display: block
+        - justify-content: flex-start
+        - z-index: "3"
