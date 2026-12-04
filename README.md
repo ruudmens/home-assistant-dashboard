@@ -6,9 +6,17 @@ I run it on a [Shelly Wall Display X2i](https://lazyadmin.nl/smart-home/shelly-w
 
 ![Social card](images/social-card.png)
 
-| Wall display | Phone |
-|---|---|
-| ![Tablet](images/tablet-dashboard.png) | ![Phone](images/phone-home.png) |
+The phone dashboard, one view per room plus car, ventilation and garage frost pages:
+
+![Mobile dashboard](images/mobile-dashboard.png)
+
+In December the living room switches to the Christmas set automatically:
+
+![Christmas](images/tablet-christmas.png)
+
+Garage and bedroom wall pages:
+
+![Garage and bedroom](images/tablet-garage-bedroom.png)
 
 **Full write-up:** [How to Create a Home Assistant Dashboard that Actually Looks Good](https://lazyadmin.nl/smart-home/home-assistant-dashboard/). It covers the design decisions, grid math, the scene tracker pattern and the automations behind it.
 
@@ -86,20 +94,6 @@ Every card is a [button-card](https://github.com/custom-cards/button-card) templ
 | Weather, car, ventilation, garage frost | `weather_tile`, `car_summary_tile`, `ventilation_full`, `frost_full` |
 
 Full reference with every variable: **[docs/CARDS.md](docs/CARDS.md)**.
-
-## More screenshots
-
-The phone dashboard, one view per room plus car, ventilation and garage frost pages:
-
-![Mobile dashboard](images/mobile-dashboard.png)
-
-In December the living room switches to the Christmas set automatically:
-
-![Christmas](images/tablet-christmas.png)
-
-Garage and bedroom wall pages:
-
-![Garage and bedroom](images/tablet-garage-bedroom.png)
 
 ## Customizing
 
