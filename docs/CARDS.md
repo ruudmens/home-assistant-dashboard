@@ -1,6 +1,6 @@
 # Card reference
 
-Every card in this repo is a [button-card](https://github.com/custom-cards/button-card) **template** (button-card ≥ 7.0.0), except the three small custom elements in `dashboards/*.js`. A dashboard card is a few lines: the template name, the entity, and a handful of `variables`. All the look and logic lives in `dashboards/card_templates/`.
+Every card in this repo is a [button-card](https://github.com/custom-cards/button-card) **template** (button-card ≥ 7.0.0), except the four small custom elements in `dashboards/*.js`. A dashboard card is a few lines: the template name, the entity, and a handful of `variables`. All the look and logic lives in `dashboards/card_templates/`.
 
 ```yaml
 button_card_templates: !include_dir_merge_named card_templates   # once, at the top of a dashboard
@@ -57,6 +57,39 @@ Tap toggles (or runs the scene), hold opens more-info.
 ```
 
 Tap the header to toggle, hold for more-info, drag or tap the slider to dim. Works from 1×1 (~175 px) to 1×2 (233 × 472).
+
+### `lights-card`: every light of a room in one panel
+
+![lights card](../images/cards/lights-card.png)
+
+`dashboards/lights-card.js`, a plain custom element with no dependencies. Register it as a Lovelace resource. Fits a 2×2 tile (5–6 rows); with more rows the list scrolls.
+
+```yaml
+- type: custom:lights-card
+  name: Lights                        # optional
+  scene_on: scene.lights_on           # optional: "All on" runs this scene
+  scene_off: scene.sleep_mode         # optional: "All off" runs this scene
+  more_info: light.living_room        # optional: hold the header for more-info
+  lights:
+    - { entity: light.ceiling, name: Ceiling, icon: lightbulb-light }
+    - { entity: light.tv_backlight, name: TV backlight, icon: television-simple-light }
+    - { entity: light.coffee_bar, name: Coffee bar, icon: coffee-light }
+    - { entity: switch.floor_lamp, name: Floor lamp, icon: lamp-light }
+    - { entity: switch.string_lights, name: String lights, icon: sparkle-light }
+  extras:                             # optional: below a line, not counted or switched by the header button
+    - { entity: switch.night_light, name: Night light, hint: Hallway }
+```
+
+| Option | Default | |
+|---|---|---|
+| `lights` | required | `entity`, `name`, `icon` (file in `assets/icons/` without `.svg`), `hint` (added to the state line) |
+| `extras` | `[]` | Same keys. For switches that belong to more than one room |
+| `name` | `Lights` | Header title |
+| `scene_on`, `scene_off` | `""` | Without them the header button switches the lights themselves |
+| `more_info` | first light | Entity for a hold on the header (a light group works well) |
+| `image_on` / `image_off` | `lights-on.jpg` / `lights-off.jpg` | Photo behind the header: on while any light is on |
+
+A light with brightness gets a slim slider (tap or drag, far left = off); anything else (plugs, switches, on/off lights) gets a power button that lights up while on. The card picks the control from the entity's `supported_color_modes`. Tap the left part of a row to toggle, hold it for more-info (colour, colour temperature).
 
 ### `curtain_tile`: curtains, blinds, any cover
 
