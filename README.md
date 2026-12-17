@@ -52,7 +52,7 @@ Garage and bedroom wall pages:
 You don't need the automations to use the dashboards.
 
 1. **Install the HACS cards** (Frontend): button-card, layout-card, card-mod, stack-in-card and kiosk-mode. Add price-timeline-card if you want the energy price card.
-2. **Copy the files:** `dashboards/` (including `card_templates/`) to `/config/dashboards/`, `assets/` to `/config/www/assets/` and `themes/` to `/config/themes/`. Register the three custom cards (`garage-climate-card.js`, `light-dimmer-card.js`, `scroll-track-card.js`) as JavaScript module resources.
+2. **Copy the files:** `dashboards/` (including `card_templates/`) to `/config/dashboards/`, `assets/` to `/config/www/assets/` and `themes/` to `/config/themes/`. Register the four custom cards (`garage-climate-card.js`, `light-dimmer-card.js`, `lights-card.js`, `scroll-track-card.js`) as JavaScript module resources.
 3. **Map your entities** in `dashboards/card_templates/entities.yaml`. Leave a key empty (`""`) to hide that field. Tiles like lights, curtains and the vacuum take their entity directly in the dashboard YAML.
 4. **Register the dashboards** in `configuration.yaml` (one `mode: yaml` entry per file, see `demo/config/configuration.yaml`). Reload YAML, apply the `luxury_dashboard` theme and open a dashboard. Add `?kiosk` to the URL on a wall display to hide the header and sidebar.
 
@@ -86,6 +86,7 @@ Every card is a [button-card](https://github.com/custom-cards/button-card) templ
 |---|---|
 | Lights (indoor, outdoor, scene toggle) | `light_tile` |
 | Tall light with brightness slider | `light-dimmer-card` (custom element) |
+| All lights of a room, slider or power button per light | `lights-card` (custom element) |
 | Curtains / blinds | `curtain_tile` |
 | Robot vacuum | `vacuum_tile` |
 | Speaker / radio preset | `media_tile` |
